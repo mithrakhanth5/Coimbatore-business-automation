@@ -3,210 +3,250 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rengas Supermarket — Live Store &amp; Telegram Order Console</title>
+  <title>Rengas Supermarket — Coimbatore Live Storefront &amp; Order Console</title>
   <style>
     :root {
-      --bg: #090e1a; --panel: #111827; --card: #1e293b; --border: #334155;
-      --text: #f8fafc; --muted: #94a3b8; --green: #22c55e; --accent: #38bdf8; --amber: #f59e0b;
+      --bg: #060b14;
+      --panel: rgba(17, 24, 39, 0.88);
+      --card: rgba(30, 41, 59, 0.72);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --gold: #f59e0b;
+      --sky: #38bdf8;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(16, 185, 129, 0.14), transparent 40%),
+        radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.12), transparent 40%),
+        var(--bg);
+      min-height: 100vh;
+    }
     header {
-      padding: 16px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 11, 20, 0.8);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
     }
-    header h1 { margin: 0; font-size: 1.15rem; }
-    .sub { color: var(--muted); font-size: 0.84rem; margin-top: 2px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--emerald), #059669);
+      display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; color: #022c22;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.25);
+    }
+    h1 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .pill {
-      font-size: 0.78rem; padding: 5px 11px; border-radius: 999px; font-weight: 600;
-      background: rgba(34,197,94,0.15); color: var(--green); border: 1px solid rgba(34,197,94,0.35);
+      font-size: 0.78rem; padding: 6px 12px; border-radius: 999px; font-weight: 600;
+      background: rgba(16, 185, 129, 0.14); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.35);
     }
-    .stats {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
-      padding: 16px 24px 0; max-width: 1400px; margin: 0 auto;
+    .btn {
+      padding: 8px 14px; border: 0; border-radius: 9px; font-weight: 600; font-size: 0.82rem;
+      cursor: pointer; transition: transform 0.15s ease, opacity 0.15s ease;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
     }
-    @media (max-width: 760px) { .stats { grid-template-columns: 1fr; } }
-    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
-    .stat .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat .val { font-size: 1.4rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-emerald { background: var(--emerald); color: #022c22; }
+    .btn-gold { background: var(--gold); color: #451a03; }
+    .btn-sky { background: var(--sky); color: #082f49; }
+    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
 
-    .grid {
-      display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px;
-      padding: 16px 24px 24px; max-width: 1400px; margin: 0 auto;
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 20px 24px 36px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+    @media (max-width: 760px) { .stats { grid-template-columns: 1fr; } }
+    .stat {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.22);
     }
-    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
-    .stack { display: flex; flex-direction: column; gap: 16px; }
-    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    .panel h2 { margin: 0 0 12px; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
-    .order-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    .stat .label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat .val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; }
+
+    .catalog-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px; margin-bottom: 22px;
+    }
+    .prod-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .prod-card:hover { transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.45); }
+    .prod-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .prod-icon { font-size: 1.5rem; }
+    .prod-price { font-size: 1.05rem; font-weight: 800; color: var(--emerald); }
+    .prod-name { font-weight: 600; font-size: 0.94rem; line-height: 1.3; }
+    .stock-bar { height: 5px; border-radius: 99px; background: rgba(148,163,184,0.16); overflow: hidden; }
+    .stock-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+
+    .main-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+    @media (max-width: 980px) { .main-grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    }
+    .panel h2 { margin: 0 0 14px; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .order-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px;
+    }
     .order-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; gap: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    button { padding: 6px 11px; border: 0; border-radius: 7px; font-weight: 600; font-size: 0.78rem; cursor: pointer; }
-    button:hover { opacity: 0.9; }
-    .btn-accent { background: var(--accent); color: #082f49; }
-    .btn-amber { background: var(--amber); color: #451a03; }
-    .btn-green { background: var(--green); color: #052e16; }
-    .btn-ghost { background: #0f172a; color: var(--text); border: 1px solid var(--border); }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>Rengas Supermarket (D.B. Road, R.S. Puram) — Live Store Console</h1>
-      <div class="sub">Text &amp; Button Ordering • Coimbatore 641xxx PIN Verification • Live Stock &amp; Restock Alerts</div>
+    <div class="brand">
+      <div class="logo">R</div>
+      <div>
+        <h1>Rengas Supermarket — Coimbatore Live Storefront</h1>
+        <div class="sub">A. Rangaswamy Chettiar Sons &amp; Co. (Since 1937) • 108 D.B. Road, R.S. Puram</div>
+      </div>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <div class="actions">
       <span class="pill" id="liveStatus">Connecting...</span>
-      <button class="btn-amber" onclick="sendSnapshot()">Send Founder Snapshot</button>
+      <a class="btn btn-emerald" href="https://t.me/rengas_demo_bot" target="_blank">Order on Telegram (@rengas_demo_bot)</a>
+      <button class="btn btn-gold" onclick="sendSnapshot()">Send Founder Snapshot</button>
     </div>
   </header>
 
-  <section class="stats">
-    <div class="stat"><div class="label">Confirmed Orders (PIN Verified)</div><div class="val" id="sOrders">0</div></div>
-    <div class="stat"><div class="label">In-Stock Products</div><div class="val" id="sStock" style="color:var(--green);">0</div></div>
-    <div class="stat"><div class="label">Waiting Restock Requests</div><div class="val" id="sRestock" style="color:var(--amber);">0</div></div>
-  </section>
-
-  <main class="grid">
-    <section class="panel">
-      <h2>Confirmed Orders &amp; Packing Queue <span style="font-size:0.76rem;color:var(--muted);">@rengas_demo_bot</span></h2>
-      <div id="ordersContainer">Waiting for confirmed orders...</div>
+  <div class="wrap">
+    <section class="stats">
+      <div class="stat"><div class="label">Confirmed Orders (PIN Verified)</div><div class="val" id="sOrders" style="color:var(--sky);">0</div></div>
+      <div class="stat"><div class="label">In-Stock Products</div><div class="val" id="sStock" style="color:var(--emerald);">0</div></div>
+      <div class="stat"><div class="label">Waiting Restock Requests</div><div class="val" id="sRestock" style="color:var(--gold);">0</div></div>
     </section>
 
-    <div class="stack">
+    <h2 style="font-size:1rem;margin:0 0 12px;color:var(--muted);">Fresh In-Stock Catalog (Live Inventory)</h2>
+    <section class="catalog-grid" id="catalogGrid"></section>
+
+    <main class="main-grid">
       <section class="panel">
-        <h2>In-Stock Products (Customer Catalog)</h2>
-        <table>
-          <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead>
-          <tbody id="invBody"></tbody>
-        </table>
+        <h2>Confirmed Orders &amp; Packing Queue <span style="font-size:0.78rem;color:var(--muted);">India Post + OSM Verified</span></h2>
+        <div id="ordersContainer">Loading...</div>
       </section>
 
       <section class="panel">
-        <h2>Custom KG / Restock Requests</h2>
+        <h2>Custom KG &amp; Restock Requests <span style="font-size:0.78rem;color:var(--muted);">From "Others" Button</span></h2>
         <table>
           <thead><tr><th>Customer</th><th>Requested</th><th>Status</th><th>Action</th></tr></thead>
           <tbody id="restockBody"></tbody>
         </table>
       </section>
-    </div>
-  </main>
+    </main>
+  </div>
 
   <script>
+    const ICONS = {
+      'RICE-PONNI-10KG': '🌾',
+      'DAL-TOOR-2KG': '🫘',
+      'MILK-AAVIN-2L': '🥛',
+      'OIL-IDHAYAM-1L': '🛢️',
+      'CURRY-LEAVES': '🌿'
+    };
+
     const es = new EventSource('/events');
     es.onmessage = (e) => {
       const state = JSON.parse(e.data);
-      document.getElementById('liveStatus').textContent = state.botConfigured ? '● Live Telegram Connected' : '● Server Running (Dry-Run)';
-      const orders = state.orders || [];
-      const inv = state.inventory || [];
-      const reqs = state.restockRequests || [];
+      document.getElementById('liveStatus').textContent = state.botConfigured ? '● Live Telegram Connected' : '● Server Running';
+      renderAll(state.orders || [], state.inventory || [], state.restockRequests || []);
+    };
 
+    function renderAll(orders, inv, reqs) {
       document.getElementById('sOrders').textContent = orders.length;
       document.getElementById('sStock').textContent = inv.filter(i => i.stock > 0).length + ' / ' + inv.length;
       document.getElementById('sRestock').textContent = reqs.filter(r => r.status === 'Waiting').length;
 
-      renderOrders(orders);
-      renderInventory(inv);
-      renderRestock(reqs);
-    };
+      document.getElementById('catalogGrid').innerHTML = inv.map(i => {
+        const pct = Math.min(100, Math.round((i.stock / 30) * 100));
+        const low = i.stock <= i.threshold;
+        return `
+          <div class="prod-card">
+            <div class="prod-top">
+              <span class="prod-icon">${ICONS[i.sku] || '🛒'}</span>
+              <span class="prod-price">₹${i.price || '—'}</span>
+            </div>
+            <div class="prod-name">${i.name}</div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:${low ? 'var(--gold)' : 'var(--muted)'};margin-bottom:5px;">
+                <span>${low ? 'Low Stock' : 'In Stock'}</span>
+                <span><strong>${i.stock}</strong> left</span>
+              </div>
+              <div class="stock-bar"><div class="stock-fill" style="width:${pct}%;background:${low ? 'var(--gold)' : 'var(--emerald)'};"></div></div>
+            </div>
+            <button class="btn btn-ghost" style="width:100%;justify-content:center;" onclick="restockItem('${i.sku}')">+10 Restock</button>
+          </div>
+        `;
+      }).join('');
 
-    function renderOrders(orders) {
       const el = document.getElementById('ordersContainer');
       if (!orders.length) {
-        el.innerHTML = '<p style="color:var(--muted);font-size:0.88rem;">No confirmed orders yet. Orders appear here only after a customer selects items and confirms their Coimbatore address &amp; 641xxx PIN on <strong>@rengas_demo_bot</strong>.</p>';
-        return;
-      }
-      el.innerHTML = orders.map(o => `
-        <div class="order-card">
-          <div class="order-head">
-            <div>
-              <strong>#${o.id}</strong> — ${o.customer}
-              <div style="font-size:0.78rem;color:var(--muted);margin-top:3px;">📍 ${o.address || ''} ${o.pin ? '(PIN ' + o.pin + ')' : ''}</div>
+        el.innerHTML = '<p style="color:var(--muted);font-size:0.88rem;">No confirmed orders yet. Orders appear here only after a customer selects items and verifies their Coimbatore address &amp; PIN on <strong>@rengas_demo_bot</strong>.</p>';
+      } else {
+        el.innerHTML = orders.map(o => `
+          <div class="order-card">
+            <div class="order-head">
+              <div>
+                <strong>#${o.id}</strong> — ${o.customer}
+                <div style="font-size:0.78rem;color:var(--muted);margin-top:3px;">📍 ${o.address || ''} ${o.pin ? '(PIN ' + o.pin + ')' : ''}</div>
+              </div>
+              <span style="font-size:0.78rem;color:${o.status === 'Out for Delivery' ? 'var(--emerald)' : 'var(--sky)'};font-weight:700;">${o.status}</span>
             </div>
-            <span style="font-size:0.78rem;color:${o.status === 'Out for Delivery' ? 'var(--green)' : 'var(--accent)'};font-weight:600;">${o.status}</span>
+            <table>
+              <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${o.items.map(it => `
+                  <tr>
+                    <td>${it.name}</td>
+                    <td>${it.qty}</td>
+                    <td>${it.status}</td>
+                    <td>${it.status === 'In Stock' && o.status !== 'Out for Delivery' ? `<button class="btn btn-ghost" onclick="flagOOS('${o.id}', ${it.idx})">Flag OOS</button>` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+            <div style="margin-top:10px;">
+              ${o.status !== 'Out for Delivery'
+                ? `<button class="btn btn-sky" onclick="dispatchOrder('${o.id}')">Mark Packed &amp; Send Delivery ETA</button>`
+                : '<span style="font-size:0.8rem;color:var(--emerald);font-weight:600;">✓ Delivery ETA sent on Telegram</span>'}
+            </div>
           </div>
-          <table>
-            <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${o.items.map(it => `
-                <tr>
-                  <td>${it.name}</td>
-                  <td>${it.qty}</td>
-                  <td>${it.status}</td>
-                  <td>
-                    ${it.status === 'In Stock' && o.status !== 'Out for Delivery'
-                      ? `<button class="btn-ghost" onclick="flagOOS('${o.id}', ${it.idx})">Flag OOS</button>`
-                      : '—'}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          <div style="margin-top:10px;">
-            ${o.status !== 'Out for Delivery'
-              ? `<button class="btn-accent" onclick="dispatchOrder('${o.id}')">Mark Packed &amp; Send Delivery ETA</button>`
-              : '<span style="font-size:0.8rem;color:var(--green);">✓ Delivery ETA sent on Telegram</span>'}
-          </div>
-        </div>
-      `).join('');
-    }
+        `).join('');
+      }
 
-    function renderInventory(items) {
-      document.getElementById('invBody').innerHTML = items.map(i => `
-        <tr>
-          <td>${i.name}</td>
-          <td>₹${i.price || '—'}</td>
-          <td style="color:${i.stock <= i.threshold ? 'var(--amber)' : 'var(--green)'};font-weight:700;">${i.stock}</td>
-          <td><button class="btn-ghost" onclick="restockItem('${i.sku}')">+10 Stock</button></td>
-        </tr>
-      `).join('');
-    }
-
-    function renderRestock(reqs) {
       const tbody = document.getElementById('restockBody');
       if (!reqs.length) {
         tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">No pending custom/restock requests.</td></tr>';
-        return;
+      } else {
+        tbody.innerHTML = reqs.map(r => `
+          <tr>
+            <td>${r.customer}</td>
+            <td>${r.itemName} (${r.qtyText})</td>
+            <td style="color:${r.status === 'Notified' ? 'var(--emerald)' : 'var(--gold)'};font-weight:600;">${r.status}</td>
+            <td>${r.status === 'Waiting' ? `<button class="btn btn-emerald" onclick="notifyRestock('${r.id}')">Notify Customer</button>` : '✓ Sent'}</td>
+          </tr>
+        `).join('');
       }
-      tbody.innerHTML = reqs.map(r => `
-        <tr>
-          <td>${r.customer}</td>
-          <td>${r.itemName} (${r.qtyText})</td>
-          <td style="color:${r.status === 'Notified' ? 'var(--green)' : 'var(--amber)'};">${r.status}</td>
-          <td>
-            ${r.status === 'Waiting'
-              ? `<button class="btn-green" onclick="notifyRestock('${r.id}')">Notify Customer</button>`
-              : '✓ Sent'}
-          </td>
-        </tr>
-      `).join('');
     }
 
     async function flagOOS(orderId, itemIdx) {
-      await fetch('/api/substitute', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, itemIdx })
-      });
+      await fetch('/api/substitute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, itemIdx }) });
     }
     async function dispatchOrder(orderId) {
-      await fetch('/api/dispatch', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId })
-      });
+      await fetch('/api/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }) });
     }
     async function restockItem(sku) {
-      await fetch('/api/restock', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sku, addQty: 10 })
-      });
+      await fetch('/api/restock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sku, addQty: 10 }) });
     }
     async function notifyRestock(reqId) {
-      await fetch('/api/notify-restock', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reqId })
-      });
+      await fetch('/api/notify-restock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reqId }) });
     }
     async function sendSnapshot() {
       await fetch('/api/snapshot', { method: 'POST' });

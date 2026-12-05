@@ -3,456 +3,151 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rengas Supermarket — GitHub-Hosted Automation Demo</title>
+  <title>Rengas Supermarket — Coimbatore Live Storefront</title>
   <style>
     :root {
-      --bg: #0b1120;
-      --panel: #111827;
-      --card: #1e293b;
-      --border: #334155;
+      --bg: #060b14;
+      --panel: rgba(17, 24, 39, 0.88);
+      --card: rgba(30, 41, 59, 0.72);
+      --border: rgba(148, 163, 184, 0.16);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --wa: #25d366;
-      --wa-dark: #075e54;
-      --gh: #a78bfa;
-      --accent: #38bdf8;
-      --amber: #f59e0b;
+      --emerald: #10b981;
+      --gold: #f59e0b;
+      --sky: #38bdf8;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      margin: 0; color: var(--text);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(16, 185, 129, 0.14), transparent 40%),
+        radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.12), transparent 40%),
+        var(--bg);
+      min-height: 100vh;
+    }
     header {
-      padding: 14px 24px;
-      background: var(--panel);
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 11, 20, 0.82);
       border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
+      padding: 14px 28px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
     }
-    header h1 { margin: 0; font-size: 1.15rem; }
-    header .sub { color: var(--muted); font-size: 0.84rem; margin-top: 2px; }
-    .badge {
-      font-size: 0.76rem;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgba(167, 139, 250, 0.14);
-      color: var(--gh);
-      border: 1px solid rgba(167, 139, 250, 0.35);
-      font-weight: 600;
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--emerald), #059669);
+      display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; color: #022c22;
     }
-    .config-bar {
-      background: #0f172a;
-      border-bottom: 1px solid var(--border);
-      padding: 10px 24px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.82rem;
+    h1 { margin: 0; font-size: 1.12rem; }
+    .sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .btn {
+      padding: 9px 15px; border: 0; border-radius: 9px; font-weight: 600; font-size: 0.84rem;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      background: var(--emerald); color: #022c22;
     }
-    .config-bar input {
-      width: 260px;
-      padding: 6px 10px;
-      font-size: 0.8rem;
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 22px 24px 36px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px; }
+    @media (max-width: 760px) { .stats { grid-template-columns: 1fr; } }
+    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+    .stat .label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat .val { font-size: 1.5rem; font-weight: 800; margin-top: 4px; }
+    .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .prod-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      padding: 18px 24px;
-      max-width: 1400px;
-      margin: 0 auto;
-    }
-    @media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .panel h2 {
-      margin: 0;
-      font-size: 1rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .tag { font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; font-weight: 600; }
-    .tag.wa { background: rgba(37, 211, 102, 0.16); color: var(--wa); }
-    .tag.gh { background: rgba(167, 139, 250, 0.16); color: var(--gh); }
-    .tag.boss { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
-
-    textarea, input {
-      width: 100%;
-      padding: 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #0b1120;
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    button {
-      padding: 9px 13px;
-      border: 0;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 0.84rem;
-      cursor: pointer;
-      transition: opacity 0.15s;
-    }
-    button:hover { opacity: 0.9; }
-    .btn-wa { background: var(--wa); color: #052e16; }
-    .btn-accent { background: var(--accent); color: #082f49; }
-    .btn-amber { background: var(--amber); color: #451a03; }
-    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
-
-    .chat-box {
-      background: #08121a;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      min-height: 210px;
-      max-height: 260px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .msg {
-      max-width: 88%;
-      padding: 8px 11px;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      line-height: 1.4;
-      white-space: pre-line;
-    }
-    .msg.in { background: #1f2937; align-self: flex-start; border-bottom-left-radius: 2px; }
-    .msg.out { background: var(--wa-dark); align-self: flex-end; border-bottom-right-radius: 2px; }
-    .msg .meta { font-size: 0.7rem; color: #cbd5e1; opacity: 0.75; margin-top: 4px; }
-
-    .node-list { display: flex; flex-direction: column; gap: 8px; }
-    .node {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 9px 12px;
-      border-radius: 8px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      font-size: 0.84rem;
-    }
-    .node.done { border-color: var(--wa); }
-    .node.warn { border-color: var(--amber); }
-    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 8px; }
-    .node.done .status-dot { background: var(--wa); }
-    .node.warn .status-dot { background: var(--amber); }
-
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-
-    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-    .kpi .label { font-size: 0.74rem; color: var(--muted); }
-    .kpi .val { font-size: 1.25rem; font-weight: 700; margin-top: 3px; color: var(--accent); }
-    .kpi.good .val { color: var(--wa); }
-    .alert-box {
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 0.82rem;
-      line-height: 1.4;
-    }
-    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .prod-top { display: flex; justify-content: space-between; align-items: center; }
+    .prod-price { font-size: 1.05rem; font-weight: 800; color: var(--emerald); }
+    .prod-name { font-weight: 600; font-size: 0.94rem; }
+    .stock-bar { height: 5px; border-radius: 99px; background: rgba(148,163,184,0.16); overflow: hidden; }
+    .stock-fill { height: 100%; border-radius: 99px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .order-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>Rengas Supermarket (A. Rangaswamy Chettiar Sons &amp; Co.) — Automation Demo</h1>
-      <div class="sub">D.B. Road, R.S. Puram, Coimbatore • Powered by GitHub Pages + GitHub Actions</div>
+    <div class="brand">
+      <div class="logo">R</div>
+      <div>
+        <h1>Rengas Supermarket — Coimbatore Live Storefront</h1>
+        <div class="sub">A. Rangaswamy Chettiar Sons &amp; Co. (Since 1937) • 108 D.B. Road, R.S. Puram</div>
+      </div>
     </div>
-    <div class="row-actions">
-      <span class="badge" id="modeBadge">Sandbox Mode</span>
-      <button class="btn-ghost" onclick="resetDemo()">Reset Demo</button>
-    </div>
+    <a class="btn" href="https://t.me/rengas_demo_bot" target="_blank">Order via Telegram (@rengas_demo_bot)</a>
   </header>
 
-  <div class="config-bar">
-    <span><strong>Live GitHub Actions Trigger (Optional):</strong></span>
-    <input id="ghPat" type="password" placeholder="Paste fine-grained GitHub PAT (stored in session only)" />
-    <button class="btn-ghost" onclick="savePat()">Enable Live Dispatch</button>
-    <span id="ghStatus" style="color:var(--muted);">Repo: mithrakhanth5/Coimbatore-business-automation (Offline Sandbox active)</span>
+  <div class="wrap">
+    <section class="stats">
+      <div class="stat"><div class="label">Confirmed Orders</div><div class="val" id="sOrders" style="color:var(--sky);">0</div></div>
+      <div class="stat"><div class="label">In-Stock Products</div><div class="val" id="sStock" style="color:var(--emerald);">0</div></div>
+      <div class="stat"><div class="label">Waiting Restock Requests</div><div class="val" id="sRestock" style="color:var(--gold);">0</div></div>
+    </section>
+
+    <h2 style="font-size:1rem;margin:0 0 12px;color:var(--muted);">Today's In-Stock Groceries (Click "Order via Telegram" to Select via Buttons)</h2>
+    <section class="catalog-grid" id="catalogGrid"></section>
+
+    <section class="panel">
+      <h2 style="margin:0 0 12px;font-size:1rem;">Recent Confirmed Orders (Coimbatore PIN Verified)</h2>
+      <div id="ordersContainer" style="color:var(--muted);font-size:0.9rem;">Loading live store data...</div>
+    </section>
   </div>
 
-  <main class="grid">
-    <section class="panel">
-      <h2>1. Customer Telegram Channel <span class="tag wa">@rengas_demo_bot</span></h2>
-      <div class="chat-box" id="chatBox"></div>
-      <label style="font-size:0.8rem;color:var(--muted);">Customer Name &amp; Area</label>
-      <input id="custName" value="Karthik (R.S. Puram - East Lokamanya St)" />
-      <label style="font-size:0.8rem;color:var(--muted);">Grocery List (edit or send as-is)</label>
-      <textarea id="orderInput" rows="4">Ponni Raw Rice - 10 kg
-Toor Dal - 2 kg
-Aavin Full Cream Milk - 2 L
-Idhayam Gingelly Oil - 1 L
-Fresh Curry Leaves - 2 bunches</textarea>
-      <div class="row-actions">
-        <button class="btn-wa" onclick="sendWhatsAppOrder()">Send Telegram Order</button>
-        <button class="btn-ghost" onclick="sendDuplicateOrder()">Test Duplicate Guard</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>2. GitHub Actions Engine &amp; Packing <span class="tag gh">Actions Workflow</span></h2>
-      <div class="node-list">
-        <div class="node" id="n1"><span><span class="status-dot"></span>1. Repository Dispatch Trigger</span><span id="n1s">Idle</span></div>
-        <div class="node" id="n2"><span><span class="status-dot"></span>2. Parse Grocery List &amp; Quantities</span><span id="n2s">Idle</span></div>
-        <div class="node" id="n3"><span><span class="status-dot"></span>3. Duplicate Order Hash Check</span><span id="n3s">Idle</span></div>
-        <div class="node" id="n4"><span><span class="status-dot"></span>4. Stock &amp; Substitution Gate</span><span id="n4s">Idle</span></div>
-        <div class="node" id="n5"><span><span class="status-dot"></span>5. Telegram Reply &amp; Repo Log</span><span id="n5s">Idle</span></div>
-      </div>
-
-      <h2 style="margin-top:6px;">Counter Packing Checklist</h2>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr><th>Item</th><th>Qty</th><th>Stock</th><th>Action</th></tr>
-          </thead>
-          <tbody id="packingBody">
-            <tr><td colspan="4" style="color:var(--muted);">Waiting for incoming Telegram order...</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="row-actions">
-        <button class="btn-accent" id="dispatchBtn" onclick="markOutForDelivery()" disabled>Mark Packed &amp; Send Delivery ETA</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>3. Founder Daily Snapshot <span class="tag boss">9:00 PM Cron</span></h2>
-      <div class="kpi-grid">
-        <div class="kpi"><div class="label">Store Counter Orders</div><div class="val" id="kStore">142</div></div>
-        <div class="kpi"><div class="label">App &amp; Web Orders</div><div class="val" id="kApp">38</div></div>
-        <div class="kpi good"><div class="label">Telegram Orders (Auto)</div><div class="val" id="kWa">24</div></div>
-        <div class="kpi"><div class="label">Staff Minutes Saved Today</div><div class="val" id="kSaved">120 min</div></div>
-      </div>
-
-      <h2 style="margin-top:4px;">Low-Stock Reorder Alerts</h2>
-      <div id="stockAlerts" class="alert-box">
-        No critical alerts yet. Flag an out-of-stock item in Packing or trigger a threshold check below.
-      </div>
-      <button class="btn-amber" onclick="triggerLowStockCheck()">Run Evening Stock Threshold Check</button>
-
-      <h2 style="margin-top:4px;">Audit Log (Latest Events)</h2>
-      <div id="auditLog" style="font-size:0.78rem;color:var(--muted);line-height:1.5;max-height:150px;overflow-y:auto;"></div>
-    </section>
-  </main>
-
   <script>
-    const REPO = 'mithrakhanth5/Coimbatore-business-automation';
-    let currentOrder = null;
-    let lastHash = '';
-    let waCount = 24;
-    let minsSaved = 120;
-    let alertSentFor = new Set();
+    const ICONS = {
+      'RICE-PONNI-10KG': '🌾',
+      'DAL-TOOR-2KG': '🫘',
+      'MILK-AAVIN-2L': '🥛',
+      'OIL-IDHAYAM-1L': '🛢️',
+      'CURRY-LEAVES': '🌿'
+    };
 
-    const chatBox = document.getElementById('chatBox');
-    const auditLog = document.getElementById('auditLog');
-
-    function savePat() {
-      const pat = document.getElementById('ghPat').value.trim();
-      if (!pat) {
-        sessionStorage.removeItem('gh_pat');
-        document.getElementById('modeBadge').textContent = 'Sandbox Mode';
-        document.getElementById('ghStatus').textContent = `Repo: ${REPO} (Offline Sandbox active)`;
-        return;
-      }
-      sessionStorage.setItem('gh_pat', pat);
-      document.getElementById('modeBadge').textContent = 'Live GitHub Actions';
-      document.getElementById('ghStatus').textContent = `Live dispatch enabled for ${REPO}`;
-      logEvent('Live GitHub Actions dispatch enabled (PAT kept in browser session only).');
-    }
-
-    async function dispatchGitHubAction(customer, items) {
-      const pat = sessionStorage.getItem('gh_pat');
-      if (!pat) return;
+    async function loadStore() {
       try {
-        const res = await fetch(`https://api.github.com/repos/${REPO}/dispatches`, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/vnd.github+json',
-            Authorization: `Bearer ${pat}`
-          },
-          body: JSON.stringify({
-            event_type: 'new_whatsapp_order',
-            client_payload: { customer, items }
-          })
-        });
-        logEvent(res.ok ? 'GitHub Action workflow triggered via repository_dispatch!' : `GitHub API returned ${res.status}.`);
+        const [invRes, ordRes, reqRes] = await Promise.all([
+          fetch('./data/inventory.json?t=' + Date.now()),
+          fetch('./data/orders.json?t=' + Date.now()),
+          fetch('./data/restock_requests.json?t=' + Date.now())
+        ]);
+        const inv = (await invRes.json()).items || [];
+        const orders = (await ordRes.json()).orders || [];
+        const reqs = (await reqRes.json()).requests || [];
+
+        document.getElementById('sOrders').textContent = orders.length;
+        document.getElementById('sStock').textContent = inv.filter(i => i.stock > 0).length + ' / ' + inv.length;
+        document.getElementById('sRestock').textContent = reqs.filter(r => r.status === 'Waiting').length;
+
+        document.getElementById('catalogGrid').innerHTML = inv.map(i => {
+          const pct = Math.min(100, Math.round((i.stock / 30) * 100));
+          const low = i.stock <= i.threshold;
+          return `
+            <div class="prod-card">
+              <div class="prod-top">
+                <span style="font-size:1.5rem;">${ICONS[i.sku] || '🛒'}</span>
+                <span class="prod-price">₹${i.price || '—'}</span>
+              </div>
+              <div class="prod-name">${i.name}</div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:${low ? 'var(--gold)' : 'var(--muted)'};margin-bottom:5px;">
+                  <span>${low ? 'Low Stock' : 'In Stock'}</span>
+                  <span><strong>${i.stock}</strong> left</span>
+                </div>
+                <div class="stock-bar"><div class="stock-fill" style="width:${pct}%;background:${low ? 'var(--gold)' : 'var(--emerald)'};"></div></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const el = document.getElementById('ordersContainer');
+        el.innerHTML = orders.length
+          ? orders.map(o => `<div class="order-card"><strong>#${o.id}</strong> — ${o.customer} • 📍 ${o.address} (PIN ${o.pin}) • <span style="color:var(--emerald);">${o.status}</span></div>`).join('')
+          : 'No confirmed orders yet. Tap "Order via Telegram" above to place a verified Coimbatore order.';
       } catch (e) {
-        logEvent('GitHub dispatch error: ' + e.message);
+        document.getElementById('ordersContainer').textContent = 'Unable to load store JSON.';
       }
     }
-
-    function logEvent(msg) {
-      const t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      auditLog.innerHTML = `<div>[${t}] ${msg}</div>` + auditLog.innerHTML;
-    }
-
-    function addChat(type, text) {
-      const div = document.createElement('div');
-      div.className = `msg ${type}`;
-      div.textContent = text;
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      meta.textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      div.appendChild(meta);
-      chatBox.appendChild(div);
-      chatBox.scrollTop = chatBox.scrollHeight;
-    }
-
-    function setNode(id, state, label) {
-      const el = document.getElementById(id);
-      el.className = 'node ' + (state || '');
-      document.getElementById(id + 's').textContent = label;
-    }
-
-    function parseItems(raw) {
-      return raw.split('\n').map(l => l.trim()).filter(Boolean).map((line, i) => {
-        const parts = line.split('-');
-        return {
-          id: i,
-          name: (parts[0] || line).trim(),
-          qty: (parts[1] || '1 unit').trim(),
-          status: 'In Stock'
-        };
-      });
-    }
-
-    function renderPacking() {
-      const tbody = document.getElementById('packingBody');
-      if (!currentOrder) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Waiting for incoming Telegram order...</td></tr>';
-        document.getElementById('dispatchBtn').disabled = true;
-        return;
-      }
-      tbody.innerHTML = currentOrder.items.map(it => `
-        <tr>
-          <td>${it.name}</td>
-          <td>${it.qty}</td>
-          <td style="color:${it.status === 'In Stock' ? 'var(--wa)' : 'var(--amber)'}">${it.status}</td>
-          <td>
-            ${it.status === 'In Stock'
-              ? `<button class="btn-ghost" style="padding:4px 7px;font-size:0.74rem;" onclick="flagSubstitute(${it.id})">Flag OOS</button>`
-              : `<span style="font-size:0.74rem;color:var(--wa);">Approved</span>`}
-          </td>
-        </tr>
-      `).join('');
-      document.getElementById('dispatchBtn').disabled = false;
-    }
-
-    function sendWhatsAppOrder() {
-      const cust = document.getElementById('custName').value.trim() || 'Customer';
-      const raw = document.getElementById('orderInput').value.trim();
-      if (!raw) return;
-
-      dispatchGitHubAction(cust, raw);
-
-      const hash = cust + '::' + raw;
-      addChat('in', `${cust}:\n${raw}`);
-      setNode('n1', 'done', 'Dispatched');
-
-      if (hash === lastHash) {
-        setNode('n2', 'done', 'Parsed');
-        setNode('n3', 'warn', 'Duplicate Blocked');
-        addChat('out', 'Auto-Reply: We already received this exact order a moment ago and it is in our packing queue. No duplicate order created.');
-        logEvent(`Duplicate Telegram order blocked for ${cust}.`);
-        return;
-      }
-
-      lastHash = hash;
-      const items = parseItems(raw);
-      currentOrder = { id: 'RS-' + Math.floor(1000 + Math.random() * 9000), cust, items };
-      waCount += 1;
-      minsSaved += 5;
-      document.getElementById('kWa').textContent = waCount;
-      document.getElementById('kSaved').textContent = minsSaved + ' min';
-
-      setNode('n2', 'done', `${items.length} items`);
-      setNode('n3', 'done', 'Unique');
-      setNode('n4', 'done', 'In Packing');
-      setNode('n5', '', 'Pending');
-
-      addChat('out', `Vanakkam ${cust.split('(')[0].trim()}! Order #${currentOrder.id} (${items.length} items) received at Rengas Supermarket, D.B. Road. Packing started now.`);
-      logEvent(`Order #${currentOrder.id} parsed (${items.length} items) -> sent to Packing Queue.`);
-      renderPacking();
-    }
-
-    function sendDuplicateOrder() {
-      sendWhatsAppOrder();
-    }
-
-    function flagSubstitute(itemId) {
-      if (!currentOrder) return;
-      const item = currentOrder.items.find(x => x.id === itemId);
-      if (!item) return;
-      item.status = 'Substituted';
-      setNode('n4', 'warn', 'Sub Approved');
-      addChat('out', `Stock Update for #${currentOrder.id}: "${item.name}" is low on shelf. Can we send our Rengas Premium alternative?`);
-      setTimeout(() => {
-        addChat('in', 'Customer: Yes, please send the Rengas Premium alternative.');
-        logEvent(`Substitution approved by customer for ${item.name} (#${currentOrder.id}).`);
-      }, 450);
-      if (!alertSentFor.has(item.name)) {
-        alertSentFor.add(item.name);
-        document.getElementById('stockAlerts').innerHTML =
-          `<strong>Reorder Alert Triggered:</strong> ${item.name} flagged low during #${currentOrder.id}. Supplier PO draft queued (duplicate alerts suppressed).`;
-      }
-      renderPacking();
-    }
-
-    function markOutForDelivery() {
-      if (!currentOrder) return;
-      setNode('n4', 'done', 'Verified');
-      setNode('n5', 'done', 'Dispatched');
-      addChat('out', `Order #${currentOrder.id} is packed & verified! Out for delivery to ${currentOrder.cust}. Estimated arrival: 35 mins.`);
-      logEvent(`Order #${currentOrder.id} packed, verified, and logged to 9 PM Founder Snapshot.`);
-      document.getElementById('dispatchBtn').disabled = true;
-    }
-
-    function triggerLowStockCheck() {
-      const alerts = [
-        'Ponni Raw Rice (10 kg bags) — 4 units left (Threshold: 10)',
-        'Idhayam Gingelly Oil (1 L) — 6 units left (Threshold: 12)'
-      ];
-      document.getElementById('stockAlerts').innerHTML =
-        `<strong>Evening Threshold Scan Complete:</strong><br>• ${alerts.join('<br>• ')}<br><em>1 consolidated reorder alert sent to buyer (duplicates suppressed).</em>`;
-      logEvent('Evening stock threshold scan completed; 2 SKUs flagged.');
-    }
-
-    function resetDemo() {
-      currentOrder = null;
-      lastHash = '';
-      waCount = 24;
-      minsSaved = 120;
-      alertSentFor.clear();
-      chatBox.innerHTML = '';
-      auditLog.innerHTML = '';
-      document.getElementById('kWa').textContent = waCount;
-      document.getElementById('kSaved').textContent = minsSaved + ' min';
-      document.getElementById('stockAlerts').textContent = 'No critical alerts yet. Flag an out-of-stock item in Packing or trigger a threshold check below.';
-      ['n1','n2','n3','n4','n5'].forEach(id => setNode(id, '', 'Idle'));
-      addChat('out', 'Welcome to Rengas Supermarket Sandbox. Click "Send Telegram Order" below to start the live demo.');
-      renderPacking();
-    }
-
-    resetDemo();
+    loadStore();
   </script>
 </body>
 </html>

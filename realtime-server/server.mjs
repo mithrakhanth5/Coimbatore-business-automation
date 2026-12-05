@@ -86,45 +86,157 @@ function getSession(chatId, customerName = 'Customer') {
   return s;
 }
 
-function validateCoimbatoreAddress(text) {
+async function normalizeAddressWithGemini(rawText) {
+  if (!GEMINI_API_KEY) return null;
+  const prompt = [
+    `Normalize this customer delivery address for Coimbatore, Tamil Nadu, India.`,
+    `Customer typed: """${rawText}"""`,
+    `Tasks:`,
+    `1. Fix spelling/abbreviations (e.g. "rs purm" -> "R.S. Puram", "db rd" -> "Diwan Bahadur Road", "gandipuram" -> "Gandhipuram", "cbe" -> "Coimbatore").`,
+    `2. Determine if this is plausibly a real Coimbatore address/area/landmark (set isCoimbatore=false if it's another city like Chennai/Mumbai/Bangalore or random gibberish).`,
+    `3. If a 6-digit PIN is missing, infer the most accurate Coimbatore PIN code (641xxx) for that area/landmark.`,
+    `Respond ONLY with JSON: {"isCoimbatore":true|false,"street":"string","area":"string","pin":"641xxx"}`
+  ].join('\n');
+  try {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-goog-api-key': GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      }
+    );
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function validateCoimbatoreAddress(text) {
   const clean = text.trim();
-  const m = clean.match(/\b(\d{6})\b/);
-  if (!m) {
+  const explicitPinMatch = clean.match(/\b(\d{6})\b/);
+  const norm = await normalizeAddressWithGemini(clean);
+
+  if (norm && norm.isCoimbatore === false) {
+    return { valid: false, reason: 'not_coimbatore' };
+  }
+
+  const pin = explicitPinMatch ? explicitPinMatch[1] : norm?.pin;
+  if (!pin || !/^\d{6}$/.test(pin)) {
     return { valid: false, reason: 'missing_pin' };
   }
-  const pin = m[1];
-  const pinMap = readJson(pincodesPath);
-  const areas = pinMap[pin];
-  if (!areas) {
+
+  // 1. Live official India Post PIN verification
+  let officialOffices = [];
+  let blockName = '';
+  let isCoimbatore = false;
+
+  try {
+    const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+    const data = await res.json();
+    const entry = Array.isArray(data) ? data[0] : null;
+    if (entry?.Status === 'Success' && Array.isArray(entry.PostOffice)) {
+      const cbeOffices = entry.PostOffice.filter(
+        (po) => (po.District || '').toLowerCase() === 'coimbatore'
+      );
+      if (cbeOffices.length > 0) {
+        isCoimbatore = true;
+        officialOffices = cbeOffices.map((po) => po.Name);
+        blockName = cbeOffices[0].Block || cbeOffices[0].Division || 'Coimbatore';
+      }
+    }
+  } catch (err) {
+    const pinMap = readJson(pincodesPath);
+    if (pinMap[pin]) {
+      isCoimbatore = true;
+      officialOffices = pinMap[pin];
+      blockName = 'Coimbatore';
+    }
+  }
+
+  if (!isCoimbatore) {
     return { valid: false, reason: 'invalid_coimbatore_pin', pin };
   }
-  // Must have a real street/door/area text, not just the 6-digit PIN alone
+
+  // 2. Ensure street/area details exist
   const withoutPin = clean.replace(pin, '').replace(/coimbatore/gi, '').replace(/[^a-zA-Z0-9]/g, '');
-  if (withoutPin.length < 6 || !/[a-zA-Z]{3,}/.test(withoutPin)) {
-    return { valid: false, reason: 'incomplete_address', pin, primaryArea: areas[0] };
+  if (withoutPin.length < 5 || !/[a-zA-Z]{3,}/.test(withoutPin)) {
+    return { valid: false, reason: 'incomplete_address', pin, primaryArea: officialOffices[0] };
   }
-  return { valid: true, pin, primaryArea: areas[0], areas };
+
+  // 3. Live OpenStreetMap Nominatim street/area check in Coimbatore
+  const searchStreet = [norm?.street, norm?.area].filter(Boolean).join(', ') || clean.replace(pin, '').trim();
+  let verifiedStreet = '';
+  try {
+    const q = encodeURIComponent(`${searchStreet}, Coimbatore, Tamil Nadu, India`);
+    const osmRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${q}&format=json&addressdetails=1&limit=1&countrycodes=in`,
+      { headers: { 'User-Agent': 'RengasSupermarketCoimbatore/1.0' } }
+    );
+    const osmData = await osmRes.json();
+    if (Array.isArray(osmData) && osmData[0]) {
+      const addr = osmData[0].address || {};
+      const county = (addr.county || addr.state_district || addr.city || '').toLowerCase();
+      if (county.includes('coimbatore') || (osmData[0].display_name || '').toLowerCase().includes('coimbatore')) {
+        verifiedStreet = [addr.road, addr.suburb || addr.neighbourhood || addr.village].filter(Boolean).join(', ');
+      }
+    }
+  } catch (_) {}
+
+  const formattedAddress = [
+    norm?.street || clean.replace(pin, '').trim(),
+    norm?.area || officialOffices[0],
+    `(${officialOffices[0]}, ${blockName})`
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    valid: true,
+    pin,
+    primaryArea: officialOffices[0],
+    blockName,
+    officialOffices,
+    verifiedStreet,
+    formattedAddress
+  };
 }
+
+const SKU_ICONS = {
+  'RICE-PONNI-10KG': '🌾',
+  'DAL-TOOR-2KG': '🫘',
+  'MILK-AAVIN-2L': '🥛',
+  'OIL-IDHAYAM-1L': '🛢️',
+  'CURRY-LEAVES': '🌿'
+};
 
 function formatCatalogText(lang, items) {
   const inStock = items.filter((i) => i.stock > 0);
-  const lines = inStock.map((i) => `• ${i.name} — ₹${i.price} (${i.stock} available)`);
+  const lines = inStock.map((i) => `${SKU_ICONS[i.sku] || '🛒'} *${i.name}* — ₹${i.price} _(${i.stock} left)_`);
   if (lang === 'ta') {
-    return `🛒 ரெங்கஸ் சூப்பர்மார்க்கெட் — இன்றைய பொருட்கள்:\n\n${lines.join('\n')}\n\nகீழே உள்ள பட்டனை அழுத்தி பொருட்களைத் தேர்ந்தெடுக்கவும் (அல்லது "Others" அழுத்தி உங்கள் அளவு/பொருளைத் தெரிவிக்கவும்):`;
+    return `🛒 *ரெங்கஸ் சூப்பர்மார்க்கெட் — இன்றைய பொருட்கள்*\n\n${lines.join('\n')}\n\nகீழே உள்ள பட்டனை அழுத்தி பொருட்களைத் தேர்ந்தெடுக்கவும்:`;
   }
-  return `🛒 Rengas Supermarket — Today's In-Stock Items:\n\n${lines.join('\n')}\n\nTap any button below to add to your order (or tap "Others" for custom items / extra KGs):`;
+  return `🛒 *Rengas Supermarket — Fresh In-Stock Catalog*\n\n${lines.join('\n')}\n\nTap any button below to add smoothly to your cart:`;
 }
 
 function buildCatalogKeyboard(lang, items, session) {
   const rows = [];
-  for (const item of items) {
-    if (item.stock > 0) {
-      rows.push([{ text: `➕ ${item.name} (₹${item.price})`, callback_data: `add_sku:${item.sku}` }]);
-    }
+  const inStock = items.filter((i) => i.stock > 0);
+  for (let i = 0; i < inStock.length; i += 2) {
+    const pair = inStock.slice(i, i + 2).map((item) => ({
+      text: `${SKU_ICONS[item.sku] || '➕'} ${item.name.split('(')[0].trim()} • ₹${item.price}`,
+      callback_data: `add_sku:${item.sku}`
+    }));
+    rows.push(pair);
   }
   rows.push([
     {
-      text: lang === 'ta' ? '✏️ Others (வேறு பொருள் / அதிக KG)' : '✏️ Others (Custom Item / More KGs)',
+      text: lang === 'ta' ? '✏️ Others (வேறு பொருள் / அதிக KG)' : '✏️ Others (Custom Item / Extra KGs)',
       callback_data: 'other_item'
     }
   ]);
@@ -132,7 +244,7 @@ function buildCatalogKeyboard(lang, items, session) {
     rows.push([
       {
         text: lang === 'ta'
-          ? `✅ ஆர்டர் தொடரவும் (${session.items.length} பொருட்கள்)`
+          ? `✅ Checkout (${session.items.length} பொருட்கள்)`
           : `✅ Checkout (${session.items.length} item${session.items.length > 1 ? 's' : ''})`,
         callback_data: 'start_checkout'
       },
@@ -167,6 +279,7 @@ async function sendCatalogMenu(chatId) {
   await tgCall('sendMessage', {
     chat_id: chatId,
     text: formatCatalogText(lang, invDb.items),
+    parse_mode: 'Markdown',
     reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
   });
 }
@@ -364,7 +477,7 @@ async function handleIncomingMessage(chatId, customerName, text) {
   }
 
   if (session.stage === 'awaiting_address') {
-    const check = validateCoimbatoreAddress(text);
+    const check = await validateCoimbatoreAddress(text);
     if (!check.valid) {
       let errMsg = '';
       if (check.reason === 'invalid_coimbatore_pin') {
@@ -386,7 +499,7 @@ async function handleIncomingMessage(chatId, customerName, text) {
       await tgCall('sendMessage', { chat_id: chatId, text: errMsg });
       return;
     }
-    session.address = `${text.trim()} [${check.primaryArea}]`;
+    session.address = check.formattedAddress;
     session.pin = check.pin;
     session.stage = 'awaiting_confirm';
     const listText = session.items.map((i) => `• ${i.name} (${i.qty})`).join('\n');

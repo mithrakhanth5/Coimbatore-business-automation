@@ -69,17 +69,32 @@ function parseOrderLines(text) {
     });
 }
 
-async function askGeminiAgent(customerName, text, inventoryItems) {
+const chatHistories = new Map();
+
+async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
   if (!GEMINI_API_KEY) return null;
   const invSummary = inventoryItems.map((i) => `${i.name}: ${i.stock} in stock`).join('; ');
+  const history = (chatHistories.get(String(chatId)) || [])
+    .slice(-8)
+    .map((m) => `${m.role}: ${m.text}`)
+    .join('\n');
+
   const prompt = [
-    `You are the friendly customer assistant for Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co., 108 D.B. Road, R.S. Puram, Coimbatore, serving since 1937, phone +91 94869 92566).`,
-    `Live inventory snapshot: ${invSummary}.`,
-    `Customer "${customerName}" sent: """${text}"""`,
-    `Decide if this is an "order" (they want to buy/order grocery items), a "question" (asking about stock, delivery, store info, prices), or "greeting" (hi/hello/thanks).`,
-    `Respond ONLY with valid JSON matching:`,
-    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"short warm reply (under 45 words)"}`
-  ].join('\n');
+    `You are "Rengas Assistant", the warm, knowledgeable senior store coordinator at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co.), a trusted Coimbatore landmark since 1937 at 108 D.B. Road, R.S. Puram (opposite Ramraj Cotton / near Sri Krishna Sweets), phone +91 94869 92566.`,
+    `Personality: Speak like the best local store person—respectful, warm, crisp, and genuinely helpful (use "Vanakkam" naturally when greeting, never sound robotic). You handle groceries, cooking essentials, dry fruits, dairy, bakery, snacks, fresh fruits & vegetables, and home delivery around R.S. Puram & Kavundampalayam.`,
+    `Live store stock: ${invSummary}.`,
+    history ? `Recent chat with ${customerName}:\n${history}` : '',
+    `Latest message from ${customerName}: """${text}"""`,
+    `Decide intent:`,
+    `- "order": customer is placing an order or adding items to buy.`,
+    `- "question": customer is asking about stock, store address, delivery, or products.`,
+    `- "greeting": casual greeting, thanks, or small talk.`,
+    `If unsure about pricing or a custom request, politely say you will check with the counter team and confirm shortly.`,
+    `Respond ONLY with valid JSON:`,
+    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"warm, natural store-person reply under 60 words"}`
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   try {
     const res = await fetch(
@@ -99,7 +114,11 @@ async function askGeminiAgent(customerName, text, inventoryItems) {
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!raw) return null;
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    const list = chatHistories.get(String(chatId)) || [];
+    list.push({ role: 'Customer', text }, { role: 'Rengas', text: parsed.reply || '' });
+    chatHistories.set(String(chatId), list.slice(-10));
+    return parsed;
   } catch (err) {
     console.error('Gemini error:', err.message);
     return null;
@@ -110,7 +129,7 @@ async function handleIncomingMessage(chatId, customerName, text) {
   const ordersDb = readJson(ordersPath);
   const invDb = readJson(invPath);
 
-  const ai = await askGeminiAgent(customerName, text, invDb.items);
+  const ai = await askGeminiAgent(chatId, customerName, text, invDb.items);
   if (ai && ai.intent !== 'order') {
     await tgCall('sendMessage', {
       chat_id: chatId,

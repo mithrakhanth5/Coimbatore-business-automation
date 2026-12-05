@@ -52,9 +52,9 @@
     </section>
 
     <section class="panel">
-      <h2>Live Inventory</h2>
+      <h2>In-Stock Products (Live Store Catalog)</h2>
       <table>
-        <thead><tr><th>Item</th><th>Stock</th><th>Min</th></tr></thead>
+        <thead><tr><th>Product</th><th>Price</th><th>In Stock</th><th>Status</th></tr></thead>
         <tbody id="invBody"></tbody>
       </table>
     </section>
@@ -72,13 +72,16 @@
     function renderOrders(orders) {
       const el = document.getElementById('ordersContainer');
       if (!orders.length) {
-        el.innerHTML = '<p style="color:var(--muted);font-size:0.9rem;">No orders yet. Open <strong>@rengas_demo_bot</strong> on Telegram and send a grocery list (one item per line).</p>';
+        el.innerHTML = '<p style="color:var(--muted);font-size:0.9rem;">No confirmed orders yet. Orders appear here only after Coimbatore address &amp; 641xxx PIN confirmation on <strong>@rengas_demo_bot</strong>.</p>';
         return;
       }
       el.innerHTML = orders.map(o => `
         <div class="order-card">
           <div class="order-head">
-            <div><strong>#${o.id}</strong> — ${o.customer}</div>
+            <div>
+              <strong>#${o.id}</strong> — ${o.customer}
+              <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">📍 ${o.address || 'Address verified'} ${o.pin ? '(PIN ' + o.pin + ')' : ''}</div>
+            </div>
             <span style="font-size:0.78rem;color:${o.status === 'Out for Delivery' ? 'var(--green)' : 'var(--accent)'};font-weight:600;">${o.status}</span>
           </div>
           <table>
@@ -108,11 +111,12 @@
     }
 
     function renderInventory(items) {
-      document.getElementById('invBody').innerHTML = items.map(i => `
+      document.getElementById('invBody').innerHTML = items.filter(i => i.stock > 0).map(i => `
         <tr>
           <td>${i.name}</td>
+          <td>${i.price ? '₹' + i.price : '—'}</td>
           <td style="color:${i.stock <= i.threshold ? 'var(--amber)' : 'var(--green)'};font-weight:700;">${i.stock}</td>
-          <td>${i.threshold}</td>
+          <td style="font-size:0.76rem;color:${i.stock <= i.threshold ? 'var(--amber)' : 'var(--green)'};">${i.stock <= i.threshold ? 'Low Stock' : 'Available'}</td>
         </tr>
       `).join('');
     }

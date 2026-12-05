@@ -116,9 +116,15 @@ function parseOrderLines(text) {
 
 const chatHistories = new Map();
 const chatLanguages = new Map();
+const pendingDrafts = new Map(); // chatId -> { items: [...], address: string|null, pin: string|null }
 
 function getLang(chatId) {
   return chatLanguages.get(String(chatId)) || 'en';
+}
+
+function extractCoimbatorePin(text) {
+  const m = text.match(/\b(641\d{3})\b/);
+  return m ? m[1] : null;
 }
 
 async function sendLanguagePrompt(chatId) {
@@ -136,29 +142,33 @@ async function sendLanguagePrompt(chatId) {
   });
 }
 
-async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
+async function askGeminiAgent(chatId, customerName, text, inventoryItems, hasPendingDraft) {
   if (!GEMINI_API_KEY) return null;
   const lang = getLang(chatId) === 'ta' ? 'Tamil (தமிழ் script, natural polite Coimbatore Tamil)' : 'English';
-  const invSummary = inventoryItems.map((i) => `${i.name}: ${i.stock} in stock`).join('; ');
+  const invSummary = inventoryItems
+    .filter((i) => i.stock > 0)
+    .map((i) => `${i.name} (INR ${i.price || '-'}, ${i.stock} in stock)`)
+    .join('; ');
   const history = (chatHistories.get(String(chatId)) || [])
     .slice(-8)
     .map((m) => `${m.role}: ${m.text}`)
     .join('\n');
 
   const prompt = [
-    `You are "Rengas Assistant", the warm, knowledgeable senior store coordinator at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co.), a trusted Coimbatore landmark since 1937 at 108 D.B. Road, R.S. Puram (opposite Ramraj Cotton / near Sri Krishna Sweets), phone +91 94869 92566.`,
-    `Preferred customer language: ${lang}. You MUST write the "reply" field strictly in ${lang}.`,
-    `Personality: Speak like the best local store person—respectful, warm, crisp, and genuinely helpful. You handle groceries, cooking essentials, dry fruits, dairy, bakery, snacks, fresh fruits & vegetables, and home delivery around R.S. Puram & Kavundampalayam.`,
-    `Live store stock: ${invSummary}.`,
-    history ? `Recent chat with ${customerName}:\n${history}` : '',
+    `You are "Rengas Assistant", the warm, knowledgeable senior store coordinator at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co.), 108 D.B. Road, R.S. Puram, Coimbatore (since 1937, +91 94869 92566).`,
+    `Preferred customer language: ${lang}. You MUST write "reply" strictly in ${lang}.`,
+    `In-stock catalog: ${invSummary}.`,
+    `Pending draft order exists for this customer: ${hasPendingDraft ? 'YES' : 'NO'}.`,
+    history ? `Recent chat:\n${history}` : '',
     `Latest message from ${customerName}: """${text}"""`,
-    `Decide intent:`,
-    `- "order": customer is placing an order or adding items to buy.`,
-    `- "question": customer is asking about stock, store address, delivery, or products.`,
-    `- "greeting": casual greeting, thanks, or small talk.`,
-    `If unsure about pricing or a custom request, politely say you will check with the counter team and confirm shortly.`,
+    `Rules:`,
+    `- NEVER treat greetings ("hi", "vanakkam"), general questions, or stock inquiries as an order.`,
+    `- Use "order" ONLY if the customer explicitly asks to buy/order specific grocery items.`,
+    `- Use "address" ONLY if there is a pending draft order AND the customer is providing a Coimbatore delivery address / PIN code (641xxx).`,
+    `- Use "question" for stock inquiries, delivery areas, store timings, or general chat.`,
+    `- Use "greeting" for hellos/thanks.`,
     `Respond ONLY with valid JSON:`,
-    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"warm, natural store-person reply under 60 words in ${lang}"}`
+    `{"intent":"order"|"address"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"address":"string","reply":"warm reply under 60 words in ${lang}"}`
   ]
     .filter(Boolean)
     .join('\n');
@@ -192,41 +202,27 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
   }
 }
 
-async function handleIncomingMessage(chatId, customerName, text) {
+async function finalizeConfirmedOrder(chatId, customerName, items, address, pin) {
   const ordersDb = readJson(ordersPath);
   const invDb = readJson(invPath);
+  const keyText = `${customerName}::${address}::${items.map((i) => i.name + i.qty).join(',')}`;
+  const hash = crypto.createHash('sha256').update(`${chatId}::${keyText}`).digest('hex').slice(0, 16);
 
-  const ai = await askGeminiAgent(chatId, customerName, text, invDb.items);
-  if (ai && ai.intent !== 'order') {
-    const replyText = ai.reply || `Vanakkam ${customerName}! Send your grocery list anytime and we'll pack it right away.`;
-    await tgCall('sendMessage', { chat_id: chatId, text: replyText });
-    await sendTelegramVoice(chatId, replyText);
-    return { intent: ai.intent };
-  }
-
-  const hash = crypto.createHash('sha256').update(`${chatId}::${text}`).digest('hex').slice(0, 16);
   if (ordersDb.lastHashes.includes(hash)) {
-    await tgCall('sendMessage', {
-      chat_id: chatId,
-      text: `⚠️ Duplicate order blocked: we already received this exact list and it is in our packing queue.`
-    });
-    return { duplicate: true };
+    const dupMsg =
+      getLang(chatId) === 'ta'
+        ? `⚠️ இந்த ஆர்டர் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.`
+        : `⚠️ Duplicate order blocked: this exact order is already in our packing queue.`;
+    await tgCall('sendMessage', { chat_id: chatId, text: dupMsg });
+    return;
   }
-
-  const items =
-    ai?.items?.length
-      ? ai.items.map((it, idx) => ({
-          idx,
-          name: it.name || 'Item',
-          qty: it.qty || '1 unit',
-          status: 'In Stock'
-        }))
-      : parseOrderLines(text);
 
   const order = {
     id: 'RS-' + Math.floor(1000 + Math.random() * 9000),
     chatId: String(chatId),
     customer: customerName,
+    address,
+    pin,
     items,
     status: 'Packing',
     createdAt: new Date().toISOString()
@@ -254,9 +250,10 @@ async function handleIncomingMessage(chatId, customerName, text) {
   writeJson(invPath, invDb);
   broadcastState();
 
-  const confirmText = ai?.reply
-    ? `✅ Order #${order.id} (${items.length} items) logged!\n${ai.reply}`
-    : `✅ Vanakkam ${customerName}!\nOrder #${order.id} (${items.length} items) received at Rengas Supermarket, D.B. Road.\nPacking has started.`;
+  const confirmText =
+    getLang(chatId) === 'ta'
+      ? `✅ ஆர்டர் #${order.id} உறுதி செய்யப்பட்டது! ${address} (${pin}) முகவரிக்கு பேக்கிங் தொடங்கிவிட்டது.`
+      : `✅ Order #${order.id} confirmed! Packing has started for delivery to ${address} (PIN ${pin}).`;
 
   await tgCall('sendMessage', { chat_id: chatId, text: confirmText });
   await sendTelegramVoice(chatId, confirmText);
@@ -267,8 +264,78 @@ async function handleIncomingMessage(chatId, customerName, text) {
       text: `🔔 Low-Stock Reorder Alert:\n• ${lowAlerts.join('\n• ')}`
     });
   }
+}
 
-  return { duplicate: false, order };
+async function handleIncomingMessage(chatId, customerName, text) {
+  const invDb = readJson(invPath);
+  const key = String(chatId);
+  const draft = pendingDrafts.get(key);
+  const pinInText = extractCoimbatorePin(text);
+
+  // If waiting for Coimbatore address + PIN on a pending draft
+  if (draft && pinInText) {
+    draft.address = text.trim();
+    draft.pin = pinInText;
+    pendingDrafts.set(key, draft);
+    const listText = draft.items.map((i) => `• ${i.name} (${i.qty})`).join('\n');
+    const promptText =
+      getLang(chatId) === 'ta'
+        ? `📋 ஆர்டர் சுருக்கம்:\n${listText}\n\n📍 முகவரி: ${draft.address} (PIN: ${draft.pin})\n\nஉறுதி செய்ய கீழே உள்ள பட்டனை அழுத்தவும்:`
+        : `📋 Order Summary:\n${listText}\n\n📍 Delivery Address: ${draft.address} (PIN: ${draft.pin})\n\nTap below to confirm your order:`;
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: promptText,
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: '✅ Confirm Order', callback_data: `confirm_order:${key}` },
+            { text: '❌ Cancel', callback_data: `cancel_order:${key}` }
+          ]
+        ]
+      }
+    });
+    return;
+  }
+
+  const ai = await askGeminiAgent(chatId, customerName, text, invDb.items, Boolean(draft));
+  const intent = ai?.intent || (draft ? 'address' : 'question');
+
+  if (intent === 'address' && draft) {
+    const askPin =
+      getLang(chatId) === 'ta'
+        ? `தயவுசெய்து கோயம்புத்தூர் PIN குறியீட்டுடன் (641xxx) முழு முகவரியையும் அனுப்பவும்.`
+        : `Please include your full Coimbatore street/area and 6-digit PIN code (641xxx) so we can confirm delivery.`;
+    await tgCall('sendMessage', { chat_id: chatId, text: askPin });
+    await sendTelegramVoice(chatId, askPin);
+    return;
+  }
+
+  if (intent !== 'order' || !ai?.items?.length) {
+    const replyText =
+      ai?.reply ||
+      (getLang(chatId) === 'ta'
+        ? `வணக்கம் ${customerName}! மளிகைப் பொருட்கள் தேவைப்பட்டால் பட்டியலை அனுப்பவும்.`
+        : `Vanakkam ${customerName}! Let me know what groceries you need or ask about our in-stock items.`);
+    await tgCall('sendMessage', { chat_id: chatId, text: replyText });
+    await sendTelegramVoice(chatId, replyText);
+    return;
+  }
+
+  // Save as pending draft ONLY — ask for Coimbatore address + 641xxx PIN before confirming
+  const items = ai.items.map((it, idx) => ({
+    idx,
+    name: it.name || 'Item',
+    qty: it.qty || '1 unit',
+    status: 'In Stock'
+  }));
+  pendingDrafts.set(key, { customerName, items, address: null, pin: null });
+
+  const askAddr =
+    getLang(chatId) === 'ta'
+      ? `நன்றி! உங்கள் ${items.length} பொருட்கள் தயார் பட்டியலில் உள்ளன. ஆர்டரை உறுதி செய்ய உங்கள் கோயம்புத்தூர் முகவரி மற்றும் PIN குறியீட்டை (641xxx) அனுப்பவும்.`
+      : `Got it—I've noted your ${items.length} item(s). Please send your Coimbatore delivery address with PIN code (641xxx) to confirm the order.`;
+  await tgCall('sendMessage', { chat_id: chatId, text: askAddr });
+  await sendTelegramVoice(chatId, askAddr);
 }
 
 async function handleCallbackQuery(cq) {
@@ -287,6 +354,28 @@ async function handleCallbackQuery(cq) {
         lang === 'ta'
           ? `வணக்கம்! ரெங்கஸ் சூப்பர்மார்க்கெட்டிற்கு (D.B. Road, R.S. Puram) நல்வரவு. உங்கள் மளிகைப் பொருட்கள் பட்டியலை அனுப்பவும் அல்லது எதையும் கேட்கவும்! (மொழியை மாற்ற /lang என அனுப்பவும்)`
           : `Vanakkam! Welcome to Rengas Supermarket (D.B. Road, R.S. Puram). Send your grocery list or ask us anything! (Send /lang anytime to switch language)`
+    });
+    return;
+  }
+
+  if (data.startsWith('confirm_order:')) {
+    const key = data.split(':')[1];
+    const draft = pendingDrafts.get(key);
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Order confirmed!' });
+    if (draft && draft.address && draft.pin) {
+      pendingDrafts.delete(key);
+      await finalizeConfirmedOrder(key, draft.customerName, draft.items, draft.address, draft.pin);
+    }
+    return;
+  }
+
+  if (data.startsWith('cancel_order:')) {
+    const key = data.split(':')[1];
+    pendingDrafts.delete(key);
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Cancelled' });
+    await tgCall('sendMessage', {
+      chat_id: key,
+      text: getLang(key) === 'ta' ? 'ஆர்டர் ரத்து செய்யப்பட்டது.' : 'Order draft cancelled.'
     });
     return;
   }

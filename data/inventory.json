@@ -1,0 +1,10 @@
+{
+  "items": [
+    { "sku": "RICE-PONNI-10KG", "name": "Ponni Raw Rice (10 kg)", "stock": 14, "threshold": 10 },
+    { "sku": "DAL-TOOR-2KG", "name": "Toor Dal (2 kg)", "stock": 18, "threshold": 10 },
+    { "sku": "MILK-AAVIN-2L", "name": "Aavin Full Cream Milk (2 L)", "stock": 25, "threshold": 12 },
+    { "sku": "OIL-IDHAYAM-1L", "name": "Idhayam Gingelly Oil (1 L)", "stock": 8, "threshold": 12 },
+    { "sku": "CURRY-LEAVES", "name": "Fresh Curry Leaves", "stock": 30, "threshold": 10 }
+  ],
+  "alertedSkus": []
+}

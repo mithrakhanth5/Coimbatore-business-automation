@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BPA ROI &amp; Payback Calculator — Coimbatore Practice</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+    .container { max-width: 880px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .sub { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 5px; }
+    input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 1rem; }
+    .metric { padding: 14px; border-radius: 10px; background: #0f172a; border: 1px solid var(--border); margin-bottom: 12px; }
+    .metric .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .metric.good .value { color: var(--green); }
+    .metric.warn .value { color: var(--amber); }
+    .note { font-size: 0.82rem; color: var(--muted); line-height: 1.45; margin-top: 12px; }
+    button { margin-top: 8px; padding: 10px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; width: 100%; }
+    button:hover { opacity: 0.92; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Discovery ROI &amp; Payback Calculator</h1>
+    <p class="sub">Section 05 Baseline Model — validate all inputs with the client process owner.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="field">
+          <label for="employees">Employees performing task</label>
+          <input id="employees" type="number" min="1" step="1" value="3" />
+        </div>
+        <div class="field">
+          <label for="salary">Average monthly salary per employee (INR)</label>
+          <input id="salary" type="number" min="0" step="500" value="20000" />
+        </div>
+        <div class="field">
+          <label for="taskHours">Manual task hours per employee per day</label>
+          <input id="taskHours" type="number" min="0" step="0.25" value="2" />
+        </div>
+        <div class="field">
+          <label for="workdayHours">Standard workday hours</label>
+          <input id="workdayHours" type="number" min="1" step="0.5" value="8" />
+        </div>
+        <div class="field">
+          <label for="reduction">Expected task-time reduction (%)</label>
+          <input id="reduction" type="number" min="0" max="100" step="5" value="80" />
+        </div>
+        <div class="field">
+          <label for="runningCost">Monthly running / support / API cost (INR)</label>
+          <input id="runningCost" type="number" min="0" step="500" value="1000" />
+        </div>
+        <div class="field">
+          <label for="implFee">One-time implementation fee (INR)</label>
+          <input id="implFee" type="number" min="0" step="1000" value="25000" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="metric">
+          <div class="label">Monthly Time Value Recovered</div>
+          <div class="value" id="timeValue">INR 12,000</div>
+        </div>
+        <div class="metric good">
+          <div class="label">Net Monthly Time-Value Benefit</div>
+          <div class="value" id="netBenefit">INR 11,000 / mo</div>
+        </div>
+        <div class="metric">
+          <div class="label">Estimated Payback Period</div>
+          <div class="value" id="payback">2.3 months</div>
+        </div>
+        <div class="metric">
+          <div class="label">12-Month Net Value (After Running Cost &amp; Fee)</div>
+          <div class="value" id="yearNet">INR 1,07,000</div>
+        </div>
+        <button id="copyBtn" type="button">Copy Summary for Proposal</button>
+        <p class="note">
+          Formula: <code>employees × salary × (taskHours / workdayHours) × (reduction / 100)</code>.<br />
+          Caveat: Time recovered is operational capacity, not necessarily immediate cash saved.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ids = ['employees', 'salary', 'taskHours', 'workdayHours', 'reduction', 'runningCost', 'implFee'];
+    const fmt = (n) => 'INR ' + Math.round(n).toLocaleString('en-IN');
+
+    function calc() {
+      const emp = +document.getElementById('employees').value || 0;
+      const sal = +document.getElementById('salary').value || 0;
+      const th = +document.getElementById('taskHours').value || 0;
+      const wh = Math.max(1, +document.getElementById('workdayHours').value || 8);
+      const red = (+document.getElementById('reduction').value || 0) / 100;
+      const run = +document.getElementById('runningCost').value || 0;
+      const fee = +document.getElementById('implFee').value || 0;
+
+      const timeVal = emp * sal * (th / wh) * red;
+      const net = timeVal - run;
+      const paybackEl = document.getElementById('payback');
+
+      document.getElementById('timeValue').textContent = fmt(timeVal);
+      document.getElementById('netBenefit').textContent = fmt(net) + ' / mo';
+      if (net > 0) {
+        paybackEl.textContent = (fee / net).toFixed(1) + ' months';
+        paybackEl.parentElement.classList.remove('warn');
+      } else {
+        paybackEl.textContent = 'No payback (net <= 0)';
+        paybackEl.parentElement.classList.add('warn');
+      }
+      document.getElementById('yearNet').textContent = fmt(net * 12 - fee);
+    }
+
+    ids.forEach((id) => document.getElementById(id).addEventListener('input', calc));
+    document.getElementById('copyBtn').addEventListener('click', () => {
+      const text = [
+        'ROI Baseline Summary:',
+        '- Monthly Time Value Recovered: ' + document.getElementById('timeValue').textContent,
+        '- Net Monthly Benefit: ' + document.getElementById('netBenefit').textContent,
+        '- Estimated Payback: ' + document.getElementById('payback').textContent,
+        '- 12-Month Net Value: ' + document.getElementById('yearNet').textContent
+      ].join('\n');
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => (btn.textContent = 'Copy Summary for Proposal'), 1500);
+      });
+    });
+    calc();
+  </script>
+</body>
+</html>

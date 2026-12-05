@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rengas Supermarket — Live Automation Demo (n8n)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --wa: #25d366;
+      --wa-dark: #075e54;
+      --n8n: #ff6d5a;
+      --accent: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      padding: 18px 24px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tag { font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; font-weight: 600; }
+    .tag.wa { background: rgba(37, 211, 102, 0.16); color: var(--wa); }
+    .tag.n8n { background: rgba(255, 109, 90, 0.16); color: var(--n8n); }
+    .tag.boss { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+
+    textarea, input, select {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1120;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button {
+      padding: 9px 13px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-wa { background: var(--wa); color: #052e16; }
+    .btn-accent { background: var(--accent); color: #082f49; }
+    .btn-amber { background: var(--amber); color: #451a03; }
+    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+
+    .chat-box {
+      background: #08121a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 210px;
+      max-height: 260px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      line-height: 1.4;
+      white-space: pre-line;
+    }
+    .msg.in { background: #1f2937; align-self: flex-start; border-bottom-left-radius: 2px; }
+    .msg.out { background: var(--wa-dark); align-self: flex-end; border-bottom-right-radius: 2px; }
+    .msg .meta { font-size: 0.7rem; color: #cbd5e1; opacity: 0.75; margin-top: 4px; }
+
+    .node-list { display: flex; flex-direction: column; gap: 8px; }
+    .node {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+    .node.done { border-color: var(--wa); }
+    .node.warn { border-color: var(--amber); }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 8px; }
+    .node.done .status-dot { background: var(--wa); }
+    .node.warn .status-dot { background: var(--amber); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .kpi .label { font-size: 0.74rem; color: var(--muted); }
+    .kpi .val { font-size: 1.25rem; font-weight: 700; margin-top: 3px; color: var(--accent); }
+    .kpi.good .val { color: var(--wa); }
+    .alert-box {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.82rem;
+      line-height: 1.4;
+    }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Rengas Supermarket (A. Rangaswamy Chettiar Sons &amp; Co.) — Interactive Automation Demo</h1>
+      <div class="sub">D.B. Road, R.S. Puram, Coimbatore • Synthetic Data Sandbox (No live POS/WhatsApp touched)</div>
+    </div>
+    <div class="row-actions">
+      <span class="badge">Phase 1 + 2 Live Simulation</span>
+      <button class="btn-ghost" onclick="resetDemo()">Reset Demo</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- COLUMN 1: CUSTOMER WHATSAPP -->
+    <section class="panel">
+      <h2>1. Customer WhatsApp Channel <span class="tag wa">+91 94869 92566</span></h2>
+      <div class="chat-box" id="chatBox"></div>
+      <label style="font-size:0.8rem;color:var(--muted);">Customer Name &amp; Area</label>
+      <input id="custName" value="Karthik (R.S. Puram - East Lokamanya St)" />
+      <label style="font-size:0.8rem;color:var(--muted);">Grocery List (edit or send as-is)</label>
+      <textarea id="orderInput" rows="4">Ponni Raw Rice - 10 kg
+Toor Dal - 2 kg
+Aavin Full Cream Milk - 2 L
+Idhayam Gingelly Oil - 1 L
+Fresh Curry Leaves - 2 bunches</textarea>
+      <div class="row-actions">
+        <button class="btn-wa" onclick="sendWhatsAppOrder()">Send WhatsApp Order</button>
+        <button class="btn-ghost" onclick="sendDuplicateOrder()">Test Duplicate Guard</button>
+      </div>
+    </section>
+
+    <!-- COLUMN 2: n8n WORKFLOW + COUNTER PACKING -->
+    <section class="panel">
+      <h2>2. n8n Engine &amp; Packing Gate <span class="tag n8n">Workflow Execution</span></h2>
+      <div class="node-list" id="nodeList">
+        <div class="node" id="n1"><span><span class="status-dot"></span>1. WhatsApp Webhook Trigger</span><span id="n1s">Idle</span></div>
+        <div class="node" id="n2"><span><span class="status-dot"></span>2. Parse Grocery List &amp; Quantities</span><span id="n2s">Idle</span></div>
+        <div class="node" id="n3"><span><span class="status-dot"></span>3. Duplicate Order Check</span><span id="n3s">Idle</span></div>
+        <div class="node" id="n4"><span><span class="status-dot"></span>4. Stock &amp; Substitution Gate</span><span id="n4s">Idle</span></div>
+        <div class="node" id="n5"><span><span class="status-dot"></span>5. Dispatch &amp; Founder Log</span><span id="n5s">Idle</span></div>
+      </div>
+
+      <h2 style="margin-top:6px;">Counter Packing Checklist</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Item</th><th>Qty</th><th>Stock</th><th>Action</th></tr>
+          </thead>
+          <tbody id="packingBody">
+            <tr><td colspan="4" style="color:var(--muted);">Waiting for incoming WhatsApp order...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row-actions">
+        <button class="btn-accent" id="dispatchBtn" onclick="markOutForDelivery()" disabled>Mark Packed &amp; Send Delivery ETA</button>
+      </div>
+    </section>
+
+    <!-- COLUMN 3: FOUNDER 9 PM SNAPSHOT & STOCK ALERTS -->
+    <section class="panel">
+      <h2>3. Founder Daily Snapshot <span class="tag boss">9:00 PM Auto-Report</span></h2>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="label">Store Counter Orders</div><div class="val" id="kStore">142</div></div>
+        <div class="kpi"><div class="label">App &amp; Web Orders</div><div class="val" id="kApp">38</div></div>
+        <div class="kpi good"><div class="label">WhatsApp Orders (Auto)</div><div class="val" id="kWa">24</div></div>
+        <div class="kpi"><div class="label">Staff Minutes Saved Today</div><div class="val" id="kSaved">120 min</div></div>
+      </div>
+
+      <h2 style="margin-top:4px;">Low-Stock Reorder Alerts</h2>
+      <div id="stockAlerts" class="alert-box">
+        No critical alerts yet. Flag an out-of-stock item in Packing or trigger a threshold check below.
+      </div>
+      <button class="btn-amber" onclick="triggerLowStockCheck()">Run Evening Stock Threshold Check</button>
+
+      <h2 style="margin-top:4px;">Audit Log (Latest Events)</h2>
+      <div id="auditLog" style="font-size:0.78rem;color:var(--muted);line-height:1.5;max-height:150px;overflow-y:auto;"></div>
+    </section>
+  </main>
+
+  <script>
+    let currentOrder = null;
+    let lastHash = '';
+    let waCount = 24;
+    let minsSaved = 120;
+    let alertSentFor = new Set();
+
+    const chatBox = document.getElementById('chatBox');
+    const auditLog = document.getElementById('auditLog');
+
+    function logEvent(msg) {
+      const t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      auditLog.innerHTML = `<div>[${t}] ${msg}</div>` + auditLog.innerHTML;
+    }
+
+    function addChat(type, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${type}`;
+      div.textContent = text;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      div.appendChild(meta);
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function setNode(id, state, label) {
+      const el = document.getElementById(id);
+      el.className = 'node ' + (state || '');
+      document.getElementById(id + 's').textContent = label;
+    }
+
+    function parseItems(raw) {
+      return raw.split('\n').map(l => l.trim()).filter(Boolean).map((line, i) => {
+        const parts = line.split('-');
+        return {
+          id: i,
+          name: (parts[0] || line).trim(),
+          qty: (parts[1] || '1 unit').trim(),
+          status: 'In Stock'
+        };
+      });
+    }
+
+    function renderPacking() {
+      const tbody = document.getElementById('packingBody');
+      if (!currentOrder) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Waiting for incoming WhatsApp order...</td></tr>';
+        document.getElementById('dispatchBtn').disabled = true;
+        return;
+      }
+      tbody.innerHTML = currentOrder.items.map(it => `
+        <tr>
+          <td>${it.name}</td>
+          <td>${it.qty}</td>
+          <td style="color:${it.status === 'In Stock' ? 'var(--wa)' : 'var(--amber)'}">${it.status}</td>
+          <td>
+            ${it.status === 'In Stock'
+              ? `<button class="btn-ghost" style="padding:4px 7px;font-size:0.74rem;" onclick="flagSubstitute(${it.id})">Flag OOS</button>`
+              : `<span style="font-size:0.74rem;color:var(--wa);">Approved</span>`}
+          </td>
+        </tr>
+      `).join('');
+      document.getElementById('dispatchBtn').disabled = false;
+    }
+
+    function sendWhatsAppOrder() {
+      const cust = document.getElementById('custName').value.trim() || 'Customer';
+      const raw = document.getElementById('orderInput').value.trim();
+      if (!raw) return;
+
+      const hash = cust + '::' + raw;
+      addChat('in', `${cust}:\n${raw}`);
+      setNode('n1', 'done', 'Received');
+
+      if (hash === lastHash) {
+        setNode('n2', 'done', 'Parsed');
+        setNode('n3', 'warn', 'Duplicate Blocked');
+        addChat('out', 'Auto-Reply: We already received this exact order a moment ago and it is in our packing queue. No duplicate order created.');
+        logEvent(`Duplicate WhatsApp order blocked for ${cust}.`);
+        return;
+      }
+
+      lastHash = hash;
+      const items = parseItems(raw);
+      currentOrder = { id: 'RS-' + Math.floor(1000 + Math.random() * 9000), cust, items };
+      waCount += 1;
+      minsSaved += 5;
+      document.getElementById('kWa').textContent = waCount;
+      document.getElementById('kSaved').textContent = minsSaved + ' min';
+
+      setNode('n2', 'done', `${items.length} items`);
+      setNode('n3', 'done', 'Unique');
+      setNode('n4', 'done', 'In Packing');
+      setNode('n5', '', 'Pending');
+
+      addChat('out', `Vanakkam ${cust.split('(')[0].trim()}! Order #${currentOrder.id} (${items.length} items) received at Rengas Supermarket, D.B. Road. Packing started now.`);
+      logEvent(`Order #${currentOrder.id} parsed (${items.length} items) -> sent to Packing Queue.`);
+      renderPacking();
+    }
+
+    function sendDuplicateOrder() {
+      if (!lastHash) {
+        sendWhatsAppOrder();
+        return;
+      }
+      sendWhatsAppOrder();
+    }
+
+    function flagSubstitute(itemId) {
+      if (!currentOrder) return;
+      const item = currentOrder.items.find(x => x.id === itemId);
+      if (!item) return;
+      item.status = 'Substituted';
+      setNode('n4', 'warn', 'Sub Approved');
+      addChat('out', `Stock Update for #${currentOrder.id}: "${item.name}" is low on shelf. Can we send our Rengas Premium alternative?`);
+      setTimeout(() => {
+        addChat('in', 'Customer: Yes, please send the Rengas Premium alternative.');
+        logEvent(`Substitution approved by customer for ${item.name} (#${currentOrder.id}).`);
+      }, 450);
+      if (!alertSentFor.has(item.name)) {
+        alertSentFor.add(item.name);
+        document.getElementById('stockAlerts').innerHTML =
+          `<strong>Reorder Alert Triggered:</strong> ${item.name} flagged low during #${currentOrder.id}. Supplier PO draft queued (duplicate alerts suppressed).`;
+      }
+      renderPacking();
+    }
+
+    function markOutForDelivery() {
+      if (!currentOrder) return;
+      setNode('n4', 'done', 'Verified');
+      setNode('n5', 'done', 'Dispatched');
+      addChat('out', `Order #${currentOrder.id} is packed & verified! Out for delivery to ${currentOrder.cust}. Estimated arrival: 35 mins.`);
+      logEvent(`Order #${currentOrder.id} packed, verified, and logged to 9 PM Founder Snapshot.`);
+      document.getElementById('dispatchBtn').disabled = true;
+    }
+
+    function triggerLowStockCheck() {
+      const alerts = [
+        'Ponni Raw Rice (10 kg bags) — 4 units left (Threshold: 10)',
+        'Idhayam Gingelly Oil (1 L) — 6 units left (Threshold: 12)'
+      ];
+      document.getElementById('stockAlerts').innerHTML =
+        `<strong>Evening Threshold Scan Complete:</strong><br>• ${alerts.join('<br>• ')}<br><em>1 consolidated reorder alert sent to buyer (duplicates suppressed).</em>`;
+      logEvent('Evening stock threshold scan completed; 2 SKUs flagged.');
+    }
+
+    function resetDemo() {
+      currentOrder = null;
+      lastHash = '';
+      waCount = 24;
+      minsSaved = 120;
+      alertSentFor.clear();
+      chatBox.innerHTML = '';
+      auditLog.innerHTML = '';
+      document.getElementById('kWa').textContent = waCount;
+      document.getElementById('kSaved').textContent = minsSaved + ' min';
+      document.getElementById('stockAlerts').textContent = 'No critical alerts yet. Flag an out-of-stock item in Packing or trigger a threshold check below.';
+      ['n1','n2','n3','n4','n5'].forEach(id => setNode(id, '', 'Idle'));
+      addChat('out', 'Welcome to Rengas Supermarket Sandbox. Click "Send WhatsApp Order" below to start the live demo.');
+      renderPacking();
+    }
+
+    resetDemo();
+  </script>
+</body>
+</html>

@@ -1,18 +1,14 @@
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-
-const execFileAsync = promisify(execFile);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const ordersPath = path.join(rootDir, 'data', 'orders.json');
 const invPath = path.join(rootDir, 'data', 'inventory.json');
+const restockPath = path.join(rootDir, 'data', 'restock_requests.json');
 const publicHtmlPath = path.join(__dirname, 'public', 'index.html');
 
 // Load .env if present (never committed)
@@ -43,6 +39,7 @@ function broadcastState() {
   const payload = JSON.stringify({
     orders: readJson(ordersPath).orders,
     inventory: readJson(invPath).items,
+    restockRequests: readJson(restockPath).requests,
     botConfigured: Boolean(BOT_TOKEN)
   });
   for (const res of sseClients) {
@@ -63,63 +60,29 @@ async function tgCall(method, body) {
   return res.json();
 }
 
-async function sendTelegramVoice(chatId, text) {
-  if (!BOT_TOKEN || !text) return;
-  const lang = getLang(chatId);
-  const voice = lang === 'ta' ? 'ta-IN-PallaviNeural' : 'en-IN-NeerjaNeural';
-  const cleanText = text.replace(/[#*_`⚠️✅🚚🔔📊👍👌]/g, '').trim();
-  if (!cleanText) return;
-
-  const id = crypto.randomBytes(6).toString('hex');
-  const mp3Path = path.join(os.tmpdir(), `rengas-${id}.mp3`);
-  const oggPath = path.join(os.tmpdir(), `rengas-${id}.ogg`);
-
-  try {
-    await execFileAsync('python', [
-      '-m', 'edge_tts',
-      '--voice', voice,
-      '--text', cleanText,
-      '--write-media', mp3Path
-    ]);
-    await execFileAsync('ffmpeg', [
-      '-y', '-i', mp3Path,
-      '-c:a', 'libopus', '-b:a', '32k',
-      oggPath
-    ]);
-    const buf = fs.readFileSync(oggPath);
-    const form = new FormData();
-    form.append('chat_id', String(chatId));
-    form.append('voice', new Blob([buf], { type: 'audio/ogg' }), 'reply.ogg');
-    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVoice`, {
-      method: 'POST',
-      body: form
-    });
-  } catch (err) {
-    console.error('Voice reply error:', err.message);
-  } finally {
-    for (const p of [mp3Path, oggPath]) {
-      if (fs.existsSync(p)) fs.unlinkSync(p);
-    }
-  }
-}
-
-function parseOrderLines(text) {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line, idx) => {
-      const [name, qty] = line.split('-').map((s) => s.trim());
-      return { idx, name: name || line, qty: qty || '1 unit', status: 'In Stock' };
-    });
-}
-
 const chatHistories = new Map();
 const chatLanguages = new Map();
-const pendingDrafts = new Map(); // chatId -> { items: [...], address: string|null, pin: string|null }
+// chatId -> { customerName, items: [{ sku, name, qty, unitsNeeded }], stage: 'browsing'|'awaiting_other'|'awaiting_address'|'awaiting_confirm', address, pin }
+const userSessions = new Map();
 
 function getLang(chatId) {
   return chatLanguages.get(String(chatId)) || 'en';
+}
+
+function getSession(chatId, customerName = 'Customer') {
+  const key = String(chatId);
+  if (!userSessions.has(key)) {
+    userSessions.set(key, {
+      customerName,
+      items: [],
+      stage: 'browsing',
+      address: null,
+      pin: null
+    });
+  }
+  const s = userSessions.get(key);
+  if (customerName && customerName !== 'Customer') s.customerName = customerName;
+  return s;
 }
 
 function extractCoimbatorePin(text) {
@@ -127,10 +90,49 @@ function extractCoimbatorePin(text) {
   return m ? m[1] : null;
 }
 
+function formatCatalogText(lang, items) {
+  const inStock = items.filter((i) => i.stock > 0);
+  const lines = inStock.map((i) => `• ${i.name} — ₹${i.price} (${i.stock} available)`);
+  if (lang === 'ta') {
+    return `🛒 ரெங்கஸ் சூப்பர்மார்க்கெட் — இன்றைய பொருட்கள்:\n\n${lines.join('\n')}\n\nகீழே உள்ள பட்டனை அழுத்தி பொருட்களைத் தேர்ந்தெடுக்கவும் (அல்லது "Others" அழுத்தி உங்கள் அளவு/பொருளைத் தெரிவிக்கவும்):`;
+  }
+  return `🛒 Rengas Supermarket — Today's In-Stock Items:\n\n${lines.join('\n')}\n\nTap any button below to add to your order (or tap "Others" for custom items / extra KGs):`;
+}
+
+function buildCatalogKeyboard(lang, items, session) {
+  const rows = [];
+  for (const item of items) {
+    if (item.stock > 0) {
+      rows.push([{ text: `➕ ${item.name} (₹${item.price})`, callback_data: `add_sku:${item.sku}` }]);
+    }
+  }
+  rows.push([
+    {
+      text: lang === 'ta' ? '✏️ Others (வேறு பொருள் / அதிக KG)' : '✏️ Others (Custom Item / More KGs)',
+      callback_data: 'other_item'
+    }
+  ]);
+  if (session.items.length > 0) {
+    rows.push([
+      {
+        text: lang === 'ta'
+          ? `✅ ஆர்டர் தொடரவும் (${session.items.length} பொருட்கள்)`
+          : `✅ Checkout (${session.items.length} item${session.items.length > 1 ? 's' : ''})`,
+        callback_data: 'start_checkout'
+      },
+      {
+        text: lang === 'ta' ? '🗑️ Clear' : '🗑️ Clear Cart',
+        callback_data: 'clear_cart'
+      }
+    ]);
+  }
+  return { inline_keyboard: rows };
+}
+
 async function sendLanguagePrompt(chatId) {
   await tgCall('sendMessage', {
     chat_id: chatId,
-    text: `Vanakkam! Welcome to Rengas Supermarket (D.B. Road, R.S. Puram).\n\nPlease choose your preferred language / உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:`,
+    text: `Vanakkam! Welcome to Rengas Supermarket (108 D.B. Road, R.S. Puram, Coimbatore — since 1937).\n\nPlease choose your language / உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:`,
     reply_markup: {
       inline_keyboard: [
         [
@@ -142,12 +144,22 @@ async function sendLanguagePrompt(chatId) {
   });
 }
 
-async function askGeminiAgent(chatId, customerName, text, inventoryItems, hasPendingDraft) {
+async function sendCatalogMenu(chatId) {
+  const lang = getLang(chatId);
+  const invDb = readJson(invPath);
+  const session = getSession(chatId);
+  await tgCall('sendMessage', {
+    chat_id: chatId,
+    text: formatCatalogText(lang, invDb.items),
+    reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
+  });
+}
+
+async function askGeminiFriend(chatId, customerName, text, inventoryItems, mode = 'chat') {
   if (!GEMINI_API_KEY) return null;
   const lang = getLang(chatId) === 'ta' ? 'Tamil (தமிழ் script, natural polite Coimbatore Tamil)' : 'English';
   const invSummary = inventoryItems
-    .filter((i) => i.stock > 0)
-    .map((i) => `${i.name} (INR ${i.price || '-'}, ${i.stock} in stock)`)
+    .map((i) => `${i.sku}: ${i.name} (₹${i.price}, stock: ${i.stock})`)
     .join('; ');
   const history = (chatHistories.get(String(chatId)) || [])
     .slice(-8)
@@ -155,20 +167,18 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems, hasPen
     .join('\n');
 
   const prompt = [
-    `You are "Rengas Assistant", the warm, knowledgeable senior store coordinator at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co.), 108 D.B. Road, R.S. Puram, Coimbatore (since 1937, +91 94869 92566).`,
-    `Preferred customer language: ${lang}. You MUST write "reply" strictly in ${lang}.`,
-    `In-stock catalog: ${invSummary}.`,
-    `Pending draft order exists for this customer: ${hasPendingDraft ? 'YES' : 'NO'}.`,
+    `You are the warm, friendly senior shopkeeper at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co., 108 D.B. Road, R.S. Puram, Coimbatore, serving since 1937, +91 94869 92566).`,
+    `Language: ${lang}. You MUST write "reply" strictly in ${lang}.`,
+    `Live inventory: ${invSummary}.`,
+    `Mode: ${mode}`,
     history ? `Recent chat:\n${history}` : '',
-    `Latest message from ${customerName}: """${text}"""`,
-    `Rules:`,
-    `- NEVER treat greetings ("hi", "vanakkam"), general questions, or stock inquiries as an order.`,
-    `- Use "order" ONLY if the customer explicitly asks to buy/order specific grocery items.`,
-    `- Use "address" ONLY if there is a pending draft order AND the customer is providing a Coimbatore delivery address / PIN code (641xxx).`,
-    `- Use "question" for stock inquiries, delivery areas, store timings, or general chat.`,
-    `- Use "greeting" for hellos/thanks.`,
+    `Customer (${customerName}) wrote: """${text}"""`,
+    `Instructions:`,
+    `- Speak like a normal, warm friend/shopkeeper. If they ask about product quality, freshness, or trust, reassure them warmly (e.g., "Yes, our products are top quality and freshly packed—trusted in R.S. Puram since 1937!").`,
+    `- If mode is "other_item" OR they mention a specific product & quantity/KGs to add, extract {"name":"string","qty":"string","unitsNeeded":number} into "requestedItem" (estimate unitsNeeded as integer, default 1).`,
+    `- NEVER treat greetings or quality questions as an order.`,
     `Respond ONLY with valid JSON:`,
-    `{"intent":"order"|"address"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"address":"string","reply":"warm reply under 60 words in ${lang}"}`
+    `{"intent":"question"|"greeting"|"add_item","requestedItem":{"name":"string","qty":"string","unitsNeeded":1}|null,"reply":"friendly reply under 55 words in ${lang}"}`
   ]
     .filter(Boolean)
     .join('\n');
@@ -178,10 +188,7 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems, hasPen
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
       {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-goog-api-key': GEMINI_API_KEY
-        },
+        headers: { 'Content-Type': 'application/json', 'X-goog-api-key': GEMINI_API_KEY },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: 'application/json' }
@@ -202,28 +209,95 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems, hasPen
   }
 }
 
-async function finalizeConfirmedOrder(chatId, customerName, items, address, pin) {
+function logRestockRequest(chatId, customerName, itemName, qtyText) {
+  const db = readJson(restockPath);
+  const reqItem = {
+    id: 'REQ-' + Math.floor(100 + Math.random() * 900),
+    chatId: String(chatId),
+    customer: customerName,
+    itemName,
+    qtyText,
+    status: 'Waiting',
+    createdAt: new Date().toISOString()
+  };
+  db.requests.unshift(reqItem);
+  writeJson(restockPath, db);
+  broadcastState();
+  return reqItem;
+}
+
+async function handleCustomItemRequest(chatId, customerName, rawText, parsedItem) {
+  const lang = getLang(chatId);
+  const invDb = readJson(invPath);
+  const session = getSession(chatId, customerName);
+  const itemName = parsedItem?.name || rawText.trim();
+  const qtyText = parsedItem?.qty || 'Custom qty';
+  const unitsNeeded = Math.max(1, Number(parsedItem?.unitsNeeded) || 1);
+
+  const match = invDb.items.find((i) =>
+    itemName.toLowerCase().includes(i.name.split('(')[0].trim().toLowerCase()) ||
+    i.name.toLowerCase().includes(itemName.toLowerCase())
+  );
+
+  if (!match || match.stock < unitsNeeded) {
+    const availText = match ? `${match.stock} unit(s)` : '0';
+    logRestockRequest(chatId, customerName, itemName, qtyText);
+    session.stage = 'browsing';
+    const outMsg =
+      lang === 'ta'
+        ? `மன்னிக்கவும்! "${itemName} (${qtyText})" தற்போது எங்களிடம் போதுமான இருப்பு இல்லை (கையிருப்பு: ${availText}).\n\nநீங்கள் நேராக D.B. Road கடைக்கு வரலாம், அல்லது காத்திருக்கலாம்—உங்கள் தேவையைப் பதிவு செய்துள்ளோம்; கடை கையிருப்பைப் புதுப்பித்தவுடன் உங்களுக்குத் தகவல் அனுப்புவோம்!`
+        : `Sorry! We don't have enough stock for "${itemName} (${qtyText})" right now (available: ${availText}).\n\nYou can visit our D.B. Road shop directly, or wait—we've logged your request and our shop will notify you as soon as your required KGs/stock are updated!`;
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: outMsg,
+      reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
+    });
+    return;
+  }
+
+  session.items.push({
+    idx: session.items.length,
+    sku: match.sku,
+    name: match.name,
+    qty: qtyText,
+    unitsNeeded,
+    status: 'In Stock'
+  });
+  session.stage = 'browsing';
+
+  const addedMsg =
+    lang === 'ta'
+      ? `✅ "${match.name} (${qtyText})" உங்கள் ஆர்டரில் சேர்க்கப்பட்டது! (மொத்தம்: ${session.items.length})`
+      : `✅ Added "${match.name} (${qtyText})" to your order! (${session.items.length} item(s) in cart)`;
+  await tgCall('sendMessage', {
+    chat_id: chatId,
+    text: addedMsg,
+    reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
+  });
+}
+
+async function finalizeConfirmedOrder(chatId, session) {
   const ordersDb = readJson(ordersPath);
   const invDb = readJson(invPath);
-  const keyText = `${customerName}::${address}::${items.map((i) => i.name + i.qty).join(',')}`;
+  const lang = getLang(chatId);
+  const keyText = `${session.customerName}::${session.address}::${session.items.map((i) => i.name + i.qty).join(',')}`;
   const hash = crypto.createHash('sha256').update(`${chatId}::${keyText}`).digest('hex').slice(0, 16);
 
   if (ordersDb.lastHashes.includes(hash)) {
-    const dupMsg =
-      getLang(chatId) === 'ta'
-        ? `⚠️ இந்த ஆர்டர் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.`
-        : `⚠️ Duplicate order blocked: this exact order is already in our packing queue.`;
-    await tgCall('sendMessage', { chat_id: chatId, text: dupMsg });
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: lang === 'ta' ? `⚠️ இந்த ஆர்டர் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.` : `⚠️ Duplicate order blocked: this order is already in our packing queue.`
+    });
     return;
   }
 
   const order = {
     id: 'RS-' + Math.floor(1000 + Math.random() * 9000),
     chatId: String(chatId),
-    customer: customerName,
-    address,
-    pin,
-    items,
+    customer: session.customerName,
+    address: session.address,
+    pin: session.pin,
+    items: session.items.map((it, idx) => ({ idx, name: it.name, qty: it.qty, status: 'In Stock' })),
     status: 'Packing',
     createdAt: new Date().toISOString()
   };
@@ -233,12 +307,10 @@ async function finalizeConfirmedOrder(chatId, customerName, items, address, pin)
   ordersDb.lastHashes = ordersDb.lastHashes.slice(0, 50);
 
   const lowAlerts = [];
-  for (const ordered of items) {
-    const match = invDb.items.find((i) =>
-      ordered.name.toLowerCase().includes(i.name.split('(')[0].trim().toLowerCase())
-    );
+  for (const ordered of session.items) {
+    const match = invDb.items.find((i) => i.sku === ordered.sku);
     if (match) {
-      match.stock = Math.max(0, match.stock - 1);
+      match.stock = Math.max(0, match.stock - (ordered.unitsNeeded || 1));
       if (match.stock <= match.threshold && !invDb.alertedSkus.includes(match.sku)) {
         invDb.alertedSkus.push(match.sku);
         lowAlerts.push(`${match.name}: ${match.stock} left (min ${match.threshold})`);
@@ -251,12 +323,10 @@ async function finalizeConfirmedOrder(chatId, customerName, items, address, pin)
   broadcastState();
 
   const confirmText =
-    getLang(chatId) === 'ta'
-      ? `✅ ஆர்டர் #${order.id} உறுதி செய்யப்பட்டது! ${address} (${pin}) முகவரிக்கு பேக்கிங் தொடங்கிவிட்டது.`
-      : `✅ Order #${order.id} confirmed! Packing has started for delivery to ${address} (PIN ${pin}).`;
-
+    lang === 'ta'
+      ? `✅ ஆர்டர் #${order.id} உறுதி செய்யப்பட்டது!\n📍 முகவரி: ${order.address} (PIN ${order.pin})\nபேக்கிங் தொடங்கிவிட்டது.`
+      : `✅ Order #${order.id} confirmed!\n📍 Delivery to: ${order.address} (PIN ${order.pin})\nPacking has started now.`;
   await tgCall('sendMessage', { chat_id: chatId, text: confirmText });
-  await sendTelegramVoice(chatId, confirmText);
 
   if (lowAlerts.length && FOUNDER_CHAT_ID) {
     await tgCall('sendMessage', {
@@ -267,29 +337,43 @@ async function finalizeConfirmedOrder(chatId, customerName, items, address, pin)
 }
 
 async function handleIncomingMessage(chatId, customerName, text) {
+  const session = getSession(chatId, customerName);
+  const lang = getLang(chatId);
   const invDb = readJson(invPath);
-  const key = String(chatId);
-  const draft = pendingDrafts.get(key);
-  const pinInText = extractCoimbatorePin(text);
 
-  // If waiting for Coimbatore address + PIN on a pending draft
-  if (draft && pinInText) {
-    draft.address = text.trim();
-    draft.pin = pinInText;
-    pendingDrafts.set(key, draft);
-    const listText = draft.items.map((i) => `• ${i.name} (${i.qty})`).join('\n');
-    const promptText =
-      getLang(chatId) === 'ta'
-        ? `📋 ஆர்டர் சுருக்கம்:\n${listText}\n\n📍 முகவரி: ${draft.address} (PIN: ${draft.pin})\n\nஉறுதி செய்ய கீழே உள்ள பட்டனை அழுத்தவும்:`
-        : `📋 Order Summary:\n${listText}\n\n📍 Delivery Address: ${draft.address} (PIN: ${draft.pin})\n\nTap below to confirm your order:`;
+  if (session.stage === 'awaiting_other') {
+    const ai = await askGeminiFriend(chatId, customerName, text, invDb.items, 'other_item');
+    await handleCustomItemRequest(chatId, customerName, text, ai?.requestedItem);
+    return;
+  }
+
+  if (session.stage === 'awaiting_address') {
+    const pin = extractCoimbatorePin(text);
+    if (!pin) {
+      await tgCall('sendMessage', {
+        chat_id: chatId,
+        text:
+          lang === 'ta'
+            ? `தயவுசெய்து கோயம்புத்தூர் PIN குறியீட்டுடன் (641xxx) முழு முகவரியையும் அனுப்பவும்.`
+            : `Please include your full Coimbatore street/area and 6-digit PIN code (641xxx) to confirm.`
+      });
+      return;
+    }
+    session.address = text.trim();
+    session.pin = pin;
+    session.stage = 'awaiting_confirm';
+    const listText = session.items.map((i) => `• ${i.name} (${i.qty})`).join('\n');
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: promptText,
+      text:
+        lang === 'ta'
+          ? `📋 ஆர்டர் சுருக்கம்:\n${listText}\n\n📍 முகவரி: ${session.address} (PIN: ${session.pin})\n\nஉறுதி செய்ய கீழே உள்ள பட்டனை அழுத்தவும்:`
+          : `📋 Order Summary:\n${listText}\n\n📍 Address: ${session.address} (PIN: ${session.pin})\n\nTap below to confirm your order:`,
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '✅ Confirm Order', callback_data: `confirm_order:${key}` },
-            { text: '❌ Cancel', callback_data: `cancel_order:${key}` }
+            { text: '✅ Confirm Order', callback_data: `confirm_order:${chatId}` },
+            { text: '❌ Cancel', callback_data: `cancel_order:${chatId}` }
           ]
         ]
       }
@@ -297,85 +381,127 @@ async function handleIncomingMessage(chatId, customerName, text) {
     return;
   }
 
-  const ai = await askGeminiAgent(chatId, customerName, text, invDb.items, Boolean(draft));
-  const intent = ai?.intent || (draft ? 'address' : 'question');
-
-  if (intent === 'address' && draft) {
-    const askPin =
-      getLang(chatId) === 'ta'
-        ? `தயவுசெய்து கோயம்புத்தூர் PIN குறியீட்டுடன் (641xxx) முழு முகவரியையும் அனுப்பவும்.`
-        : `Please include your full Coimbatore street/area and 6-digit PIN code (641xxx) so we can confirm delivery.`;
-    await tgCall('sendMessage', { chat_id: chatId, text: askPin });
-    await sendTelegramVoice(chatId, askPin);
+  // Friendly chat / quality Q&A / natural add
+  const ai = await askGeminiFriend(chatId, customerName, text, invDb.items, 'chat');
+  if (ai?.intent === 'add_item' && ai.requestedItem) {
+    await handleCustomItemRequest(chatId, customerName, text, ai.requestedItem);
     return;
   }
 
-  if (intent !== 'order' || !ai?.items?.length) {
-    const replyText =
-      ai?.reply ||
-      (getLang(chatId) === 'ta'
-        ? `வணக்கம் ${customerName}! மளிகைப் பொருட்கள் தேவைப்பட்டால் பட்டியலை அனுப்பவும்.`
-        : `Vanakkam ${customerName}! Let me know what groceries you need or ask about our in-stock items.`);
-    await tgCall('sendMessage', { chat_id: chatId, text: replyText });
-    await sendTelegramVoice(chatId, replyText);
-    return;
-  }
+  const replyText =
+    ai?.reply ||
+    (lang === 'ta'
+      ? `வணக்கம் ${customerName}! எங்கள் பொருட்கள் அனைத்தும் தரமானவை. கீழே உள்ள பட்டன்களை அழுத்தி ஆர்டர் செய்யலாம்:`
+      : `Vanakkam ${customerName}! All our groceries are fresh and top quality. Tap any item below to start your order:`);
 
-  // Save as pending draft ONLY — ask for Coimbatore address + 641xxx PIN before confirming
-  const items = ai.items.map((it, idx) => ({
-    idx,
-    name: it.name || 'Item',
-    qty: it.qty || '1 unit',
-    status: 'In Stock'
-  }));
-  pendingDrafts.set(key, { customerName, items, address: null, pin: null });
-
-  const askAddr =
-    getLang(chatId) === 'ta'
-      ? `நன்றி! உங்கள் ${items.length} பொருட்கள் தயார் பட்டியலில் உள்ளன. ஆர்டரை உறுதி செய்ய உங்கள் கோயம்புத்தூர் முகவரி மற்றும் PIN குறியீட்டை (641xxx) அனுப்பவும்.`
-      : `Got it—I've noted your ${items.length} item(s). Please send your Coimbatore delivery address with PIN code (641xxx) to confirm the order.`;
-  await tgCall('sendMessage', { chat_id: chatId, text: askAddr });
-  await sendTelegramVoice(chatId, askAddr);
+  await tgCall('sendMessage', {
+    chat_id: chatId,
+    text: replyText,
+    reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
+  });
 }
 
 async function handleCallbackQuery(cq) {
   const data = cq.data || '';
+  const chatId = String(cq.message.chat.id);
+  const customerName = [cq.from?.first_name, cq.from?.last_name].filter(Boolean).join(' ') || 'Customer';
+  const session = getSession(chatId, customerName);
+  const lang = getLang(chatId);
+  const invDb = readJson(invPath);
+
   if (data.startsWith('lang:')) {
-    const lang = data.split(':')[1] === 'ta' ? 'ta' : 'en';
-    const chatId = cq.message.chat.id;
-    chatLanguages.set(String(chatId), lang);
+    const chosen = data.split(':')[1] === 'ta' ? 'ta' : 'en';
+    chatLanguages.set(chatId, chosen);
     await tgCall('answerCallbackQuery', {
       callback_query_id: cq.id,
-      text: lang === 'ta' ? 'தமிழ் தேர்ந்தெடுக்கப்பட்டது' : 'English selected'
+      text: chosen === 'ta' ? 'தமிழ் தேர்ந்தெடுக்கப்பட்டது' : 'English selected'
     });
+    await sendCatalogMenu(chatId);
+    return;
+  }
+
+  if (data.startsWith('add_sku:')) {
+    const sku = data.split(':')[1];
+    const item = invDb.items.find((i) => i.sku === sku);
+    if (!item || item.stock <= 0) {
+      await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Out of stock!' });
+      return;
+    }
+    session.items.push({
+      idx: session.items.length,
+      sku: item.sku,
+      name: item.name,
+      qty: '1 pack',
+      unitsNeeded: 1,
+      status: 'In Stock'
+    });
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: `Added ${item.name}` });
+    const cartLines = session.items.map((i, n) => `${n + 1}. ${i.name} (${i.qty})`).join('\n');
     await tgCall('sendMessage', {
       chat_id: chatId,
       text:
         lang === 'ta'
-          ? `வணக்கம்! ரெங்கஸ் சூப்பர்மார்க்கெட்டிற்கு (D.B. Road, R.S. Puram) நல்வரவு. உங்கள் மளிகைப் பொருட்கள் பட்டியலை அனுப்பவும் அல்லது எதையும் கேட்கவும்! (மொழியை மாற்ற /lang என அனுப்பவும்)`
-          : `Vanakkam! Welcome to Rengas Supermarket (D.B. Road, R.S. Puram). Send your grocery list or ask us anything! (Send /lang anytime to switch language)`
+          ? `🛍️ உங்கள் கூடை:\n${cartLines}\n\nமேலும் சேர்க்கலாம் அல்லது Checkout அழுத்தவும்:`
+          : `🛍️ Your Cart:\n${cartLines}\n\nAdd more items or tap Checkout:`,
+      reply_markup: buildCatalogKeyboard(lang, invDb.items, session)
+    });
+    return;
+  }
+
+  if (data === 'other_item') {
+    session.stage = 'awaiting_other';
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Type your item & KGs' });
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text:
+        lang === 'ta'
+          ? `உங்களுக்குத் தேவையான பொருள் மற்றும் அளவை (எ.கா: "Ponni Rice - 25 kg" அல்லது வேறு பொருள்) டைப் செய்து அனுப்பவும்:`
+          : `Please type the item name and quantity/KGs you need (e.g. "Ponni Rice - 25 kg" or any other item):`
+    });
+    return;
+  }
+
+  if (data === 'clear_cart') {
+    session.items = [];
+    session.stage = 'browsing';
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Cart cleared' });
+    await sendCatalogMenu(chatId);
+    return;
+  }
+
+  if (data === 'start_checkout') {
+    if (!session.items.length) {
+      await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Cart is empty' });
+      return;
+    }
+    session.stage = 'awaiting_address';
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Enter Coimbatore address' });
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text:
+        lang === 'ta'
+          ? `📍 டெலிவரி செய்ய உங்கள் கோயம்புத்தூர் முகவரி மற்றும் PIN குறியீட்டை (641xxx) அனுப்பவும்:`
+          : `📍 Please send your Coimbatore delivery address with 6-digit PIN code (641xxx):`
     });
     return;
   }
 
   if (data.startsWith('confirm_order:')) {
-    const key = data.split(':')[1];
-    const draft = pendingDrafts.get(key);
-    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Order confirmed!' });
-    if (draft && draft.address && draft.pin) {
-      pendingDrafts.delete(key);
-      await finalizeConfirmedOrder(key, draft.customerName, draft.items, draft.address, draft.pin);
+    await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Confirmed!' });
+    if (session.items.length && session.address && session.pin) {
+      const snapshot = { ...session, items: [...session.items] };
+      userSessions.delete(chatId);
+      await finalizeConfirmedOrder(chatId, snapshot);
     }
     return;
   }
 
   if (data.startsWith('cancel_order:')) {
-    const key = data.split(':')[1];
-    pendingDrafts.delete(key);
+    userSessions.delete(chatId);
     await tgCall('answerCallbackQuery', { callback_query_id: cq.id, text: 'Cancelled' });
     await tgCall('sendMessage', {
-      chat_id: key,
-      text: getLang(key) === 'ta' ? 'ஆர்டர் ரத்து செய்யப்பட்டது.' : 'Order draft cancelled.'
+      chat_id: chatId,
+      text: lang === 'ta' ? 'ஆர்டர் ரத்து செய்யப்பட்டது.' : 'Order cancelled. Send /start anytime to begin again.'
     });
     return;
   }
@@ -402,7 +528,6 @@ async function handleCallbackQuery(cq) {
   }
 }
 
-// Telegram Long-Polling Loop
 let lastUpdateId = 0;
 async function pollTelegram() {
   if (!BOT_TOKEN) return;
@@ -419,10 +544,11 @@ async function pollTelegram() {
         } else if (upd.message && upd.message.text) {
           const msg = upd.message;
           const text = msg.text.trim();
+          const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Customer';
           if (text === '/start' || text === '/lang' || !chatLanguages.has(String(msg.chat.id))) {
+            getSession(msg.chat.id, name);
             await sendLanguagePrompt(msg.chat.id);
           } else {
-            const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Customer';
             await handleIncomingMessage(msg.chat.id, name, text);
           }
         }
@@ -468,10 +594,7 @@ const server = http.createServer(async (req, res) => {
     const { orderId, itemIdx } = await readBody(req);
     const ordersDb = readJson(ordersPath);
     const order = ordersDb.orders.find((o) => o.id === orderId);
-    if (!order || !order.items[itemIdx]) {
-      res.writeHead(404).end('Not found');
-      return;
-    }
+    if (!order || !order.items[itemIdx]) return res.writeHead(404).end('Not found');
     order.items[itemIdx].status = 'Awaiting Customer';
     writeJson(ordersPath, ordersDb);
     broadcastState();
@@ -495,16 +618,43 @@ const server = http.createServer(async (req, res) => {
     const { orderId } = await readBody(req);
     const ordersDb = readJson(ordersPath);
     const order = ordersDb.orders.find((o) => o.id === orderId);
-    if (!order) {
-      res.writeHead(404).end('Not found');
-      return;
-    }
+    if (!order) return res.writeHead(404).end('Not found');
     order.status = 'Out for Delivery';
     writeJson(ordersPath, ordersDb);
     broadcastState();
-    const etaText = `🚚 Order #${order.id} is packed & verified! Out for delivery from Rengas Supermarket, D.B. Road. ETA: 35 mins.`;
-    await tgCall('sendMessage', { chat_id: order.chatId, text: etaText });
-    await sendTelegramVoice(order.chatId, etaText);
+    await tgCall('sendMessage', {
+      chat_id: order.chatId,
+      text: `🚚 Order #${order.id} is packed & verified! Out for delivery to ${order.address}. ETA: 35 mins.`
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/restock') {
+    const { sku, addQty } = await readBody(req);
+    const invDb = readJson(invPath);
+    const item = invDb.items.find((i) => i.sku === sku);
+    if (!item) return res.writeHead(404).end('Not found');
+    item.stock += Math.max(1, Number(addQty) || 10);
+    invDb.alertedSkus = invDb.alertedSkus.filter((s) => s !== sku);
+    writeJson(invPath, invDb);
+    broadcastState();
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/notify-restock') {
+    const { reqId } = await readBody(req);
+    const db = readJson(restockPath);
+    const r = db.requests.find((x) => x.id === reqId);
+    if (!r) return res.writeHead(404).end('Not found');
+    r.status = 'Notified';
+    writeJson(restockPath, db);
+    broadcastState();
+    await tgCall('sendMessage', {
+      chat_id: r.chatId,
+      text: `🔔 Good news from Rengas Supermarket! Your requested stock for "${r.itemName} (${r.qtyText})" is now updated and available. Send /start to place your order!`
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
     return;
   }
@@ -516,14 +666,14 @@ const server = http.createServer(async (req, res) => {
     const target = FOUNDER_CHAT_ID || ordersDb.orders[0]?.chatId;
     const report = [
       `📊 Rengas Supermarket — Founder Snapshot`,
-      `• Total Live Orders Logged: ${ordersDb.orders.length}`,
+      `• Confirmed Orders: ${ordersDb.orders.length}`,
       `• Low-Stock SKUs (${lowStock.length}):`,
       lowStock.length
         ? lowStock.map((i) => `  - ${i.name}: ${i.stock} left (min ${i.threshold})`).join('\n')
         : '  - All staples healthy'
     ].join('\n');
     if (target) await tgCall('sendMessage', { chat_id: target, text: report });
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, report }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
     return;
   }
 
@@ -532,6 +682,6 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Rengas Real-Time Server running at http://localhost:${PORT}`);
-  console.log(`Telegram Bot: ${BOT_TOKEN ? 'LIVE polling active' : 'Dry-run (set TELEGRAM_BOT_TOKEN in realtime-server/.env)'}`);
+  console.log(`Telegram Bot: ${BOT_TOKEN ? 'LIVE polling active (text + buttons)' : 'Dry-run'}`);
   if (BOT_TOKEN) pollTelegram();
 });

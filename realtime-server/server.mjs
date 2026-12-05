@@ -24,9 +24,11 @@ if (fs.existsSync(envPath)) {
 }
 
 const PORT = Number(process.env.PORT || 3000);
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
-const FOUNDER_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const FOUNDER_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+let lastPollStatus = 'starting';
+let lastPollError = null;
 
 function readJson(p) {
   return JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -676,7 +678,14 @@ async function pollTelegram() {
       `https://api.telegram.org/bot${BOT_TOKEN}/getUpdates?offset=${lastUpdateId + 1}&timeout=20`
     );
     const json = await res.json();
-    if (json.ok && Array.isArray(json.result)) {
+    if (!json.ok) {
+      lastPollStatus = `tg_error_${json.error_code || 'unknown'}`;
+      lastPollError = json.description || 'Telegram API error';
+      console.error('Telegram API error:', lastPollStatus, lastPollError);
+      await new Promise((r) => setTimeout(r, 3000));
+    } else if (Array.isArray(json.result)) {
+      lastPollStatus = 'ok';
+      lastPollError = null;
       for (const upd of json.result) {
         lastUpdateId = upd.update_id;
         if (upd.callback_query) {
@@ -711,6 +720,20 @@ function readBody(req) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+
+  if (req.method === 'GET' && url.pathname === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        ok: true,
+        botConfigured: Boolean(BOT_TOKEN),
+        geminiConfigured: Boolean(GEMINI_API_KEY),
+        lastPollStatus,
+        lastPollError,
+        lastUpdateId
+      })
+    );
+    return;
+  }
 
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

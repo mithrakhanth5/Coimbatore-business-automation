@@ -24,6 +24,7 @@ if (fs.existsSync(envPath)) {
 const PORT = Number(process.env.PORT || 3000);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const FOUNDER_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 
 function readJson(p) {
   return JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -68,11 +69,57 @@ function parseOrderLines(text) {
     });
 }
 
-async function handleIncomingOrder(chatId, customerName, text) {
+async function askGeminiAgent(customerName, text, inventoryItems) {
+  if (!GEMINI_API_KEY) return null;
+  const invSummary = inventoryItems.map((i) => `${i.name}: ${i.stock} in stock`).join('; ');
+  const prompt = [
+    `You are the friendly customer assistant for Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co., 108 D.B. Road, R.S. Puram, Coimbatore, serving since 1937, phone +91 94869 92566).`,
+    `Live inventory snapshot: ${invSummary}.`,
+    `Customer "${customerName}" sent: """${text}"""`,
+    `Decide if this is an "order" (they want to buy/order grocery items), a "question" (asking about stock, delivery, store info, prices), or "greeting" (hi/hello/thanks).`,
+    `Respond ONLY with valid JSON matching:`,
+    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"short warm reply (under 45 words)"}`
+  ].join('\n');
+
+  try {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-goog-api-key': GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      }
+    );
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error('Gemini error:', err.message);
+    return null;
+  }
+}
+
+async function handleIncomingMessage(chatId, customerName, text) {
   const ordersDb = readJson(ordersPath);
   const invDb = readJson(invPath);
-  const hash = crypto.createHash('sha256').update(`${chatId}::${text}`).digest('hex').slice(0, 16);
 
+  const ai = await askGeminiAgent(customerName, text, invDb.items);
+  if (ai && ai.intent !== 'order') {
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: ai.reply || `Vanakkam ${customerName}! Send your grocery list anytime and we'll pack it right away.`
+    });
+    return { intent: ai.intent };
+  }
+
+  const hash = crypto.createHash('sha256').update(`${chatId}::${text}`).digest('hex').slice(0, 16);
   if (ordersDb.lastHashes.includes(hash)) {
     await tgCall('sendMessage', {
       chat_id: chatId,
@@ -81,7 +128,16 @@ async function handleIncomingOrder(chatId, customerName, text) {
     return { duplicate: true };
   }
 
-  const items = parseOrderLines(text);
+  const items =
+    ai?.items?.length
+      ? ai.items.map((it, idx) => ({
+          idx,
+          name: it.name || 'Item',
+          qty: it.qty || '1 unit',
+          status: 'In Stock'
+        }))
+      : parseOrderLines(text);
+
   const order = {
     id: 'RS-' + Math.floor(1000 + Math.random() * 9000),
     chatId: String(chatId),
@@ -113,10 +169,11 @@ async function handleIncomingOrder(chatId, customerName, text) {
   writeJson(invPath, invDb);
   broadcastState();
 
-  await tgCall('sendMessage', {
-    chat_id: chatId,
-    text: `✅ Vanakkam ${customerName}!\nOrder #${order.id} (${items.length} items) received at Rengas Supermarket, D.B. Road.\nPacking has started.`
-  });
+  const confirmText = ai?.reply
+    ? `✅ Order #${order.id} (${items.length} items) logged!\n${ai.reply}`
+    : `✅ Vanakkam ${customerName}!\nOrder #${order.id} (${items.length} items) received at Rengas Supermarket, D.B. Road.\nPacking has started.`;
+
+  await tgCall('sendMessage', { chat_id: chatId, text: confirmText });
 
   if (lowAlerts.length && FOUNDER_CHAT_ID) {
     await tgCall('sendMessage', {
@@ -176,7 +233,7 @@ async function pollTelegram() {
             });
           } else {
             const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Customer';
-            await handleIncomingOrder(msg.chat.id, name, text);
+            await handleIncomingMessage(msg.chat.id, name, text);
           }
         }
       }

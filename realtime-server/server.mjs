@@ -9,6 +9,7 @@ const rootDir = path.resolve(__dirname, '..');
 const ordersPath = path.join(rootDir, 'data', 'orders.json');
 const invPath = path.join(rootDir, 'data', 'inventory.json');
 const restockPath = path.join(rootDir, 'data', 'restock_requests.json');
+const pincodesPath = path.join(rootDir, 'data', 'coimbatore_pincodes.json');
 const publicHtmlPath = path.join(__dirname, 'public', 'index.html');
 
 // Load .env if present (never committed)
@@ -85,9 +86,24 @@ function getSession(chatId, customerName = 'Customer') {
   return s;
 }
 
-function extractCoimbatorePin(text) {
-  const m = text.match(/\b(641\d{3})\b/);
-  return m ? m[1] : null;
+function validateCoimbatoreAddress(text) {
+  const clean = text.trim();
+  const m = clean.match(/\b(\d{6})\b/);
+  if (!m) {
+    return { valid: false, reason: 'missing_pin' };
+  }
+  const pin = m[1];
+  const pinMap = readJson(pincodesPath);
+  const areas = pinMap[pin];
+  if (!areas) {
+    return { valid: false, reason: 'invalid_coimbatore_pin', pin };
+  }
+  // Must have a real street/door/area text, not just the 6-digit PIN alone
+  const withoutPin = clean.replace(pin, '').replace(/coimbatore/gi, '').replace(/[^a-zA-Z0-9]/g, '');
+  if (withoutPin.length < 6 || !/[a-zA-Z]{3,}/.test(withoutPin)) {
+    return { valid: false, reason: 'incomplete_address', pin, primaryArea: areas[0] };
+  }
+  return { valid: true, pin, primaryArea: areas[0], areas };
 }
 
 function formatCatalogText(lang, items) {
@@ -348,19 +364,30 @@ async function handleIncomingMessage(chatId, customerName, text) {
   }
 
   if (session.stage === 'awaiting_address') {
-    const pin = extractCoimbatorePin(text);
-    if (!pin) {
-      await tgCall('sendMessage', {
-        chat_id: chatId,
-        text:
+    const check = validateCoimbatoreAddress(text);
+    if (!check.valid) {
+      let errMsg = '';
+      if (check.reason === 'invalid_coimbatore_pin') {
+        errMsg =
           lang === 'ta'
-            ? `தயவுசெய்து கோயம்புத்தூர் PIN குறியீட்டுடன் (641xxx) முழு முகவரியையும் அனுப்பவும்.`
-            : `Please include your full Coimbatore street/area and 6-digit PIN code (641xxx) to confirm.`
-      });
+            ? `❌ ${check.pin} செல்லுபடியாகும் கோயம்புத்தூர் PIN குறியீடு அல்ல. தயவுசெய்து சரியான கோயம்புத்தூர் PIN (எ.கா: 641002 R.S. Puram, 641012 Gandhipuram, 641004 Peelamedu) உடன் முகவரியை அனுப்பவும்.`
+            : `❌ ${check.pin} is not a valid Coimbatore delivery PIN code. Please enter a real Coimbatore address with a valid PIN (e.g. 641002 R.S. Puram, 641012 Gandhipuram, 641004 Peelamedu).`;
+      } else if (check.reason === 'incomplete_address') {
+        errMsg =
+          lang === 'ta'
+            ? `❌ PIN ${check.pin} (${check.primaryArea}) சரியானது, ஆனால் முழு தெரு / வீட்டு எண் இல்லை. தயவுசெய்து முழு கோயம்புத்தூர் முகவரியை அனுப்பவும்.`
+            : `❌ PIN ${check.pin} (${check.primaryArea}) is valid, but street/door details are missing. Please send your full Coimbatore street address + PIN.`;
+      } else {
+        errMsg =
+          lang === 'ta'
+            ? `தயவுசெய்து கோயம்புத்தூர் PIN குறியீட்டுடன் (எ.கா: 641002) முழு முகவரியையும் அனுப்பவும்.`
+            : `Please include a valid 6-digit Coimbatore PIN code (e.g. 641002) along with your street address.`;
+      }
+      await tgCall('sendMessage', { chat_id: chatId, text: errMsg });
       return;
     }
-    session.address = text.trim();
-    session.pin = pin;
+    session.address = `${text.trim()} [${check.primaryArea}]`;
+    session.pin = check.pin;
     session.stage = 'awaiting_confirm';
     const listText = session.items.map((i) => `• ${i.name} (${i.qty})`).join('\n');
     await tgCall('sendMessage', {

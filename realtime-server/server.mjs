@@ -70,9 +70,30 @@ function parseOrderLines(text) {
 }
 
 const chatHistories = new Map();
+const chatLanguages = new Map();
+
+function getLang(chatId) {
+  return chatLanguages.get(String(chatId)) || 'en';
+}
+
+async function sendLanguagePrompt(chatId) {
+  await tgCall('sendMessage', {
+    chat_id: chatId,
+    text: `Vanakkam! Welcome to Rengas Supermarket (D.B. Road, R.S. Puram).\n\nPlease choose your preferred language / உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:`,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: 'English', callback_data: 'lang:en' },
+          { text: 'தமிழ் (Tamil)', callback_data: 'lang:ta' }
+        ]
+      ]
+    }
+  });
+}
 
 async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
   if (!GEMINI_API_KEY) return null;
+  const lang = getLang(chatId) === 'ta' ? 'Tamil (தமிழ் script, natural polite Coimbatore Tamil)' : 'English';
   const invSummary = inventoryItems.map((i) => `${i.name}: ${i.stock} in stock`).join('; ');
   const history = (chatHistories.get(String(chatId)) || [])
     .slice(-8)
@@ -81,7 +102,8 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
 
   const prompt = [
     `You are "Rengas Assistant", the warm, knowledgeable senior store coordinator at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co.), a trusted Coimbatore landmark since 1937 at 108 D.B. Road, R.S. Puram (opposite Ramraj Cotton / near Sri Krishna Sweets), phone +91 94869 92566.`,
-    `Personality: Speak like the best local store person—respectful, warm, crisp, and genuinely helpful (use "Vanakkam" naturally when greeting, never sound robotic). You handle groceries, cooking essentials, dry fruits, dairy, bakery, snacks, fresh fruits & vegetables, and home delivery around R.S. Puram & Kavundampalayam.`,
+    `Preferred customer language: ${lang}. You MUST write the "reply" field strictly in ${lang}.`,
+    `Personality: Speak like the best local store person—respectful, warm, crisp, and genuinely helpful. You handle groceries, cooking essentials, dry fruits, dairy, bakery, snacks, fresh fruits & vegetables, and home delivery around R.S. Puram & Kavundampalayam.`,
     `Live store stock: ${invSummary}.`,
     history ? `Recent chat with ${customerName}:\n${history}` : '',
     `Latest message from ${customerName}: """${text}"""`,
@@ -91,7 +113,7 @@ async function askGeminiAgent(chatId, customerName, text, inventoryItems) {
     `- "greeting": casual greeting, thanks, or small talk.`,
     `If unsure about pricing or a custom request, politely say you will check with the counter team and confirm shortly.`,
     `Respond ONLY with valid JSON:`,
-    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"warm, natural store-person reply under 60 words"}`
+    `{"intent":"order"|"question"|"greeting","items":[{"name":"string","qty":"string"}],"reply":"warm, natural store-person reply under 60 words in ${lang}"}`
   ]
     .filter(Boolean)
     .join('\n');
@@ -206,6 +228,24 @@ async function handleIncomingMessage(chatId, customerName, text) {
 
 async function handleCallbackQuery(cq) {
   const data = cq.data || '';
+  if (data.startsWith('lang:')) {
+    const lang = data.split(':')[1] === 'ta' ? 'ta' : 'en';
+    const chatId = cq.message.chat.id;
+    chatLanguages.set(String(chatId), lang);
+    await tgCall('answerCallbackQuery', {
+      callback_query_id: cq.id,
+      text: lang === 'ta' ? 'தமிழ் தேர்ந்தெடுக்கப்பட்டது' : 'English selected'
+    });
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text:
+        lang === 'ta'
+          ? `வணக்கம்! ரெங்கஸ் சூப்பர்மார்க்கெட்டிற்கு (D.B. Road, R.S. Puram) நல்வரவு. உங்கள் மளிகைப் பொருட்கள் பட்டியலை அனுப்பவும் அல்லது எதையும் கேட்கவும்! (மொழியை மாற்ற /lang என அனுப்பவும்)`
+          : `Vanakkam! Welcome to Rengas Supermarket (D.B. Road, R.S. Puram). Send your grocery list or ask us anything! (Send /lang anytime to switch language)`
+    });
+    return;
+  }
+
   const [action, orderId, itemIdxStr] = data.split(':');
   const itemIdx = Number(itemIdxStr);
   const ordersDb = readJson(ordersPath);
@@ -245,11 +285,8 @@ async function pollTelegram() {
         } else if (upd.message && upd.message.text) {
           const msg = upd.message;
           const text = msg.text.trim();
-          if (text === '/start') {
-            await tgCall('sendMessage', {
-              chat_id: msg.chat.id,
-              text: `Vanakkam! Send your grocery list (one item per line, e.g.\nPonni Raw Rice - 10 kg\nToor Dal - 2 kg\n) to place a live order at Rengas Supermarket.`
-            });
+          if (text === '/start' || text === '/lang' || !chatLanguages.has(String(msg.chat.id))) {
+            await sendLanguagePrompt(msg.chat.id);
           } else {
             const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Customer';
             await handleIncomingMessage(msg.chat.id, name, text);

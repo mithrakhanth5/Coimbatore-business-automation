@@ -192,7 +192,7 @@
 
   <main class="grid">
     <section class="panel">
-      <h2>1. Customer WhatsApp Channel <span class="tag wa">+91 94869 92566</span></h2>
+      <h2>1. Customer Telegram Channel <span class="tag wa">@rengas_demo_bot</span></h2>
       <div class="chat-box" id="chatBox"></div>
       <label style="font-size:0.8rem;color:var(--muted);">Customer Name &amp; Area</label>
       <input id="custName" value="Karthik (R.S. Puram - East Lokamanya St)" />
@@ -203,7 +203,7 @@ Aavin Full Cream Milk - 2 L
 Idhayam Gingelly Oil - 1 L
 Fresh Curry Leaves - 2 bunches</textarea>
       <div class="row-actions">
-        <button class="btn-wa" onclick="sendWhatsAppOrder()">Send WhatsApp Order</button>
+        <button class="btn-wa" onclick="sendWhatsAppOrder()">Send Telegram Order</button>
         <button class="btn-ghost" onclick="sendDuplicateOrder()">Test Duplicate Guard</button>
       </div>
     </section>
@@ -215,7 +215,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
         <div class="node" id="n2"><span><span class="status-dot"></span>2. Parse Grocery List &amp; Quantities</span><span id="n2s">Idle</span></div>
         <div class="node" id="n3"><span><span class="status-dot"></span>3. Duplicate Order Hash Check</span><span id="n3s">Idle</span></div>
         <div class="node" id="n4"><span><span class="status-dot"></span>4. Stock &amp; Substitution Gate</span><span id="n4s">Idle</span></div>
-        <div class="node" id="n5"><span><span class="status-dot"></span>5. WhatsApp Reply &amp; Repo Log</span><span id="n5s">Idle</span></div>
+        <div class="node" id="n5"><span><span class="status-dot"></span>5. Telegram Reply &amp; Repo Log</span><span id="n5s">Idle</span></div>
       </div>
 
       <h2 style="margin-top:6px;">Counter Packing Checklist</h2>
@@ -225,7 +225,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
             <tr><th>Item</th><th>Qty</th><th>Stock</th><th>Action</th></tr>
           </thead>
           <tbody id="packingBody">
-            <tr><td colspan="4" style="color:var(--muted);">Waiting for incoming WhatsApp order...</td></tr>
+            <tr><td colspan="4" style="color:var(--muted);">Waiting for incoming Telegram order...</td></tr>
           </tbody>
         </table>
       </div>
@@ -239,7 +239,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
       <div class="kpi-grid">
         <div class="kpi"><div class="label">Store Counter Orders</div><div class="val" id="kStore">142</div></div>
         <div class="kpi"><div class="label">App &amp; Web Orders</div><div class="val" id="kApp">38</div></div>
-        <div class="kpi good"><div class="label">WhatsApp Orders (Auto)</div><div class="val" id="kWa">24</div></div>
+        <div class="kpi good"><div class="label">Telegram Orders (Auto)</div><div class="val" id="kWa">24</div></div>
         <div class="kpi"><div class="label">Staff Minutes Saved Today</div><div class="val" id="kSaved">120 min</div></div>
       </div>
 
@@ -338,7 +338,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
     function renderPacking() {
       const tbody = document.getElementById('packingBody');
       if (!currentOrder) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Waiting for incoming WhatsApp order...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Waiting for incoming Telegram order...</td></tr>';
         document.getElementById('dispatchBtn').disabled = true;
         return;
       }
@@ -372,7 +372,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
         setNode('n2', 'done', 'Parsed');
         setNode('n3', 'warn', 'Duplicate Blocked');
         addChat('out', 'Auto-Reply: We already received this exact order a moment ago and it is in our packing queue. No duplicate order created.');
-        logEvent(`Duplicate WhatsApp order blocked for ${cust}.`);
+        logEvent(`Duplicate Telegram order blocked for ${cust}.`);
         return;
       }
 
@@ -448,7 +448,7 @@ Fresh Curry Leaves - 2 bunches</textarea>
       document.getElementById('kSaved').textContent = minsSaved + ' min';
       document.getElementById('stockAlerts').textContent = 'No critical alerts yet. Flag an out-of-stock item in Packing or trigger a threshold check below.';
       ['n1','n2','n3','n4','n5'].forEach(id => setNode(id, '', 'Idle'));
-      addChat('out', 'Welcome to Rengas Supermarket Sandbox. Click "Send WhatsApp Order" below to start the live demo.');
+      addChat('out', 'Welcome to Rengas Supermarket Sandbox. Click "Send Telegram Order" below to start the live demo.');
       renderPacking();
     }
 

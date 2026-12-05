@@ -1,8 +1,13 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -56,6 +61,46 @@ async function tgCall(method, body) {
     body: JSON.stringify(body)
   });
   return res.json();
+}
+
+async function sendTelegramVoice(chatId, text) {
+  if (!BOT_TOKEN || !text) return;
+  const lang = getLang(chatId);
+  const voice = lang === 'ta' ? 'ta-IN-PallaviNeural' : 'en-IN-NeerjaNeural';
+  const cleanText = text.replace(/[#*_`⚠️✅🚚🔔📊👍👌]/g, '').trim();
+  if (!cleanText) return;
+
+  const id = crypto.randomBytes(6).toString('hex');
+  const mp3Path = path.join(os.tmpdir(), `rengas-${id}.mp3`);
+  const oggPath = path.join(os.tmpdir(), `rengas-${id}.ogg`);
+
+  try {
+    await execFileAsync('python', [
+      '-m', 'edge_tts',
+      '--voice', voice,
+      '--text', cleanText,
+      '--write-media', mp3Path
+    ]);
+    await execFileAsync('ffmpeg', [
+      '-y', '-i', mp3Path,
+      '-c:a', 'libopus', '-b:a', '32k',
+      oggPath
+    ]);
+    const buf = fs.readFileSync(oggPath);
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append('voice', new Blob([buf], { type: 'audio/ogg' }), 'reply.ogg');
+    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVoice`, {
+      method: 'POST',
+      body: form
+    });
+  } catch (err) {
+    console.error('Voice reply error:', err.message);
+  } finally {
+    for (const p of [mp3Path, oggPath]) {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
+  }
 }
 
 function parseOrderLines(text) {
@@ -153,10 +198,9 @@ async function handleIncomingMessage(chatId, customerName, text) {
 
   const ai = await askGeminiAgent(chatId, customerName, text, invDb.items);
   if (ai && ai.intent !== 'order') {
-    await tgCall('sendMessage', {
-      chat_id: chatId,
-      text: ai.reply || `Vanakkam ${customerName}! Send your grocery list anytime and we'll pack it right away.`
-    });
+    const replyText = ai.reply || `Vanakkam ${customerName}! Send your grocery list anytime and we'll pack it right away.`;
+    await tgCall('sendMessage', { chat_id: chatId, text: replyText });
+    await sendTelegramVoice(chatId, replyText);
     return { intent: ai.intent };
   }
 
@@ -215,6 +259,7 @@ async function handleIncomingMessage(chatId, customerName, text) {
     : `✅ Vanakkam ${customerName}!\nOrder #${order.id} (${items.length} items) received at Rengas Supermarket, D.B. Road.\nPacking has started.`;
 
   await tgCall('sendMessage', { chat_id: chatId, text: confirmText });
+  await sendTelegramVoice(chatId, confirmText);
 
   if (lowAlerts.length && FOUNDER_CHAT_ID) {
     await tgCall('sendMessage', {
@@ -368,10 +413,9 @@ const server = http.createServer(async (req, res) => {
     order.status = 'Out for Delivery';
     writeJson(ordersPath, ordersDb);
     broadcastState();
-    await tgCall('sendMessage', {
-      chat_id: order.chatId,
-      text: `🚚 Order #${order.id} is packed & verified! Out for delivery from Rengas Supermarket, D.B. Road. ETA: 35 mins.`
-    });
+    const etaText = `🚚 Order #${order.id} is packed & verified! Out for delivery from Rengas Supermarket, D.B. Road. ETA: 35 mins.`;
+    await tgCall('sendMessage', { chat_id: order.chatId, text: etaText });
+    await sendTelegramVoice(order.chatId, etaText);
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
     return;
   }

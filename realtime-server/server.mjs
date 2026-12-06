@@ -221,9 +221,9 @@ function formatCatalogText(lang, items) {
   const inStock = items.filter((i) => i.stock > 0);
   const lines = inStock.map((i) => `${SKU_ICONS[i.sku] || '🛒'} *${i.name}* — ₹${i.price} _(${i.stock} left)_`);
   if (lang === 'ta') {
-    return `🛒 *ரெங்கஸ் சூப்பர்மார்க்கெட் — இன்றைய பொருட்கள்*\n\n${lines.join('\n')}\n\nகீழே உள்ள பட்டனை அழுத்தி பொருட்களைத் தேர்ந்தெடுக்கவும்:`;
+    return `🛒 *உள்ளூர் சூப்பர்மார்க்கெட் — இன்றைய பொருட்கள்*\n\n${lines.join('\n')}\n\nகீழே உள்ள பட்டனை அழுத்தி பொருட்களைத் தேர்ந்தெடுக்கவும்:`;
   }
-  return `🛒 *Rengas Supermarket — Fresh In-Stock Catalog*\n\n${lines.join('\n')}\n\nTap any button below to add smoothly to your cart:`;
+  return `🛒 *Local Supermarket — Fresh In-Stock Catalog*\n\n${lines.join('\n')}\n\nTap any button below to add smoothly to your cart:`;
 }
 
 function buildCatalogKeyboard(lang, items, session) {
@@ -262,7 +262,7 @@ function buildCatalogKeyboard(lang, items, session) {
 async function sendLanguagePrompt(chatId) {
   await tgCall('sendMessage', {
     chat_id: chatId,
-    text: `Vanakkam! Welcome to Rengas Supermarket (108 D.B. Road, R.S. Puram, Coimbatore — since 1937).\n\nPlease choose your language / உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:`,
+    text: `Vanakkam! Welcome to Local Supermarket (Coimbatore).\n\nPlease choose your language / உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்:`,
     reply_markup: {
       inline_keyboard: [
         [
@@ -298,14 +298,14 @@ async function askGeminiFriend(chatId, customerName, text, inventoryItems, mode 
     .join('\n');
 
   const prompt = [
-    `You are the warm, friendly senior shopkeeper at Rengas Supermarket (A. Rangaswamy Chettiar Sons & Co., 108 D.B. Road, R.S. Puram, Coimbatore, serving since 1937, +91 94869 92566).`,
+    `You are the warm, friendly senior shopkeeper at Local Supermarket, a trusted neighborhood grocery store in Coimbatore, Tamil Nadu.`,
     `Language: ${lang}. You MUST write "reply" strictly in ${lang}.`,
     `Live inventory: ${invSummary}.`,
     `Mode: ${mode}`,
     history ? `Recent chat:\n${history}` : '',
     `Customer (${customerName}) wrote: """${text}"""`,
     `Instructions:`,
-    `- Speak like a normal, warm friend/shopkeeper. If they ask about product quality, freshness, or trust, reassure them warmly (e.g., "Yes, our products are top quality and freshly packed—trusted in R.S. Puram since 1937!").`,
+    `- Speak like a normal, warm friend/shopkeeper. If they ask about product quality, freshness, or trust, reassure them warmly (e.g., "Yes, our products are top quality and freshly packed—trusted by Coimbatore families!").`,
     `- If mode is "other_item" OR they mention a specific product & quantity/KGs to add, extract {"name":"string","qty":"string","unitsNeeded":number} into "requestedItem" (estimate unitsNeeded as integer, default 1).`,
     `- NEVER treat greetings or quality questions as an order.`,
     `Respond ONLY with valid JSON:`,
@@ -376,8 +376,8 @@ async function handleCustomItemRequest(chatId, customerName, rawText, parsedItem
     session.stage = 'browsing';
     const outMsg =
       lang === 'ta'
-        ? `மன்னிக்கவும்! "${itemName} (${qtyText})" தற்போது எங்களிடம் போதுமான இருப்பு இல்லை (கையிருப்பு: ${availText}).\n\nநீங்கள் நேராக D.B. Road கடைக்கு வரலாம், அல்லது காத்திருக்கலாம்—உங்கள் தேவையைப் பதிவு செய்துள்ளோம்; கடை கையிருப்பைப் புதுப்பித்தவுடன் உங்களுக்குத் தகவல் அனுப்புவோம்!`
-        : `Sorry! We don't have enough stock for "${itemName} (${qtyText})" right now (available: ${availText}).\n\nYou can visit our D.B. Road shop directly, or wait—we've logged your request and our shop will notify you as soon as your required KGs/stock are updated!`;
+        ? `மன்னிக்கவும்! "${itemName} (${qtyText})" தற்போது எங்களிடம் போதுமான இருப்பு இல்லை (கையிருப்பு: ${availText}).\n\nநீங்கள் நேராக எங்கள் கடைக்கு வரலாம், அல்லது காத்திருக்கலாம்—உங்கள் தேவையைப் பதிவு செய்துள்ளோம்; கடை கையிருப்பைப் புதுப்பித்தவுடன் உங்களுக்குத் தகவல் அனுப்புவோம்!`
+        : `Sorry! We don't have enough stock for "${itemName} (${qtyText})" right now (available: ${availText}).\n\nYou can visit our store directly, or wait—we've logged your request and our shop will notify you as soon as your required KGs/stock are updated!`;
     await tgCall('sendMessage', {
       chat_id: chatId,
       text: outMsg,
@@ -664,7 +664,7 @@ async function handleCallbackQuery(cq) {
       chat_id: cq.message.chat.id,
       text:
         action === 'sub_yes'
-          ? `👍 Got it! We will pack the Rengas Premium alternative for "${order.items[itemIdx].name}" in #${order.id}.`
+          ? `👍 Got it! We will pack the store's recommended alternative for "${order.items[itemIdx].name}" in #${order.id}.`
           : `👌 Removed "${order.items[itemIdx].name}" from #${order.id}.`
     });
   }
@@ -763,7 +763,7 @@ const server = http.createServer(async (req, res) => {
     broadcastState();
     await tgCall('sendMessage', {
       chat_id: order.chatId,
-      text: `⚠️ Stock Update for #${order.id}: "${order.items[itemIdx].name}" is low on shelf. Can we send our Rengas Premium alternative?`,
+      text: `⚠️ Stock Update for #${order.id}: "${order.items[itemIdx].name}" is low on shelf. Can we send our store's recommended alternative?`,
       reply_markup: {
         inline_keyboard: [
           [
@@ -816,7 +816,7 @@ const server = http.createServer(async (req, res) => {
     broadcastState();
     await tgCall('sendMessage', {
       chat_id: r.chatId,
-      text: `🔔 Good news from Rengas Supermarket! Your requested stock for "${r.itemName} (${r.qtyText})" is now updated and available. Send /start to place your order!`
+      text: `🔔 Good news from Local Supermarket! Your requested stock for "${r.itemName} (${r.qtyText})" is now updated and available. Send /start to place your order!`
     });
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
     return;
@@ -828,7 +828,7 @@ const server = http.createServer(async (req, res) => {
     const lowStock = invDb.items.filter((i) => i.stock <= i.threshold);
     const target = FOUNDER_CHAT_ID || ordersDb.orders[0]?.chatId;
     const report = [
-      `📊 Rengas Supermarket — Founder Snapshot`,
+      `📊 Local Supermarket — Founder Snapshot`,
       `• Confirmed Orders: ${ordersDb.orders.length}`,
       `• Low-Stock SKUs (${lowStock.length}):`,
       lowStock.length

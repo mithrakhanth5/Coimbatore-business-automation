@@ -2,8 +2,16 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createIgFounderModule } from './ig_founder.mjs';
+
+// Prevent Node 22 IPv6/happy-eyeballs 300s fetch hangs on cloud hosts (e.g. Render free tier)
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');

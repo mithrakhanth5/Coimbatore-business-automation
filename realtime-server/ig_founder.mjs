@@ -137,6 +137,11 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   const leadsPath = path.join(rootDir, 'data', 'ig_leads.json');
   const igPublicHtml = path.join(rootDir, 'realtime-server', 'public', 'ig-founder.html');
   const sseClients = new Set();
+  const recentWebhookEvents = [];
+  function pushTrace(evt) {
+    recentWebhookEvents.unshift({ at: new Date().toISOString(), ...evt });
+    if (recentWebhookEvents.length > 20) recentWebhookEvents.length = 20;
+  }
 
   function getConfig() {
     return {
@@ -226,16 +231,22 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       || (cfg.igAccessToken.startsWith('IG') ? 'https://graph.instagram.com' : 'https://graph.facebook.com');
     const sep = endpointPath.includes('?') ? '&' : '?';
     const url = `${baseHost}/v21.0/${endpointPath}${sep}access_token=${encodeURIComponent(cfg.igAccessToken)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyObj)
-    });
-    const data = await res.json();
-    if (data?.error) {
-      console.error('Meta Graph API error:', JSON.stringify(data.error));
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(8000)
+      });
+      const data = await res.json();
+      if (data?.error) {
+        console.error('Meta Graph API error:', res.status, JSON.stringify(data.error));
+      }
+      return { status: res.status, ...data };
+    } catch (err) {
+      console.error('Meta Graph API fetch error:', err.message);
+      return { error: { message: err.message } };
     }
-    return data;
   }
 
   async function generateFounderReply(lead, userText, docUrl) {
@@ -299,7 +310,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: { responseMimeType: 'application/json' }
-            })
+            }),
+            signal: AbortSignal.timeout(8000)
           }
         );
         const data = await res.json();
@@ -362,7 +374,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const nextTopic = ai.topic && DOC_CATALOG[ai.topic] ? ai.topic : lead.topic;
     const finalDocUrl = buildDocUrl(baseUrl, nextTopic);
 
-    let finalReply = ai.reply;
+    let finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || doc.dmOpener);
     if (ai.includeDoc && !finalReply.includes('/docs/')) {
       finalReply = `${finalReply}\n\n📄 Guide: ${finalDocUrl}`;
     }
@@ -560,15 +572,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
               const senderId = msgEvt.sender?.id;
               const text = msgEvt.message?.text;
               if (!senderId || !text) continue;
+              const t0 = Date.now();
               const out = await processFounderDM({ senderId, text, baseUrl, channel: 'ig_dm' });
               const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
-              await callIgGraph(accountPath, { recipient: { id: senderId }, message: { text: out.reply } });
+              const gRes = await callIgGraph(accountPath, { recipient: { id: senderId }, message: { text: out.reply } });
+              pushTrace({ kind: 'ig_dm', senderId, ms: Date.now() - t0, graphStatus: gRes?.status || null, graphError: gRes?.error?.message || null });
             }
             for (const change of entry.changes || []) {
               if (change.field === 'comments' && change.value?.id && change.value?.text) {
                 const c = change.value;
                 if (c.from?.id && c.from.id === cfg.igAccountId) continue; // Ignore own comment replies
-                await processCommentTrigger({
+                const t0 = Date.now();
+                const cRes = await processCommentTrigger({
                   senderId: c.from?.id || `comment_${c.id}`,
                   username: c.from?.username,
                   commentId: c.id,
@@ -576,11 +591,19 @@ export function createIgFounderModule({ rootDir, tgCall }) {
                   postTopic: c.media?.caption || '',
                   baseUrl
                 });
+                pushTrace({
+                  kind: 'ig_comment',
+                  senderId: c.from?.id || c.id,
+                  ms: Date.now() - t0,
+                  publicError: cRes?.meta_public_reply?.error?.message || null,
+                  dmError: cRes?.meta_private_dm?.error?.message || null
+                });
               }
             }
           }
         } catch (err) {
           console.error('IG webhook async processing error:', err.message);
+          pushTrace({ kind: 'error', error: err.message });
         }
       });
       return true;
@@ -629,6 +652,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(
         JSON.stringify({
           leads: db.leads,
+          recentEvents: recentWebhookEvents,
           configStatus: {
             metaDirectReady: Boolean(cfg.igAccessToken && cfg.igAccountId),
             metaSignatureEnforced: Boolean(cfg.igAppSecret),

@@ -222,14 +222,20 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     if (!cfg.igAccessToken) {
       return { dryRun: true, endpointPath, bodyObj };
     }
+    const baseHost = (process.env.IG_GRAPH_BASE || '').trim()
+      || (cfg.igAccessToken.startsWith('IG') ? 'https://graph.instagram.com' : 'https://graph.facebook.com');
     const sep = endpointPath.includes('?') ? '&' : '?';
-    const url = `https://graph.instagram.com/v21.0/${endpointPath}${sep}access_token=${encodeURIComponent(cfg.igAccessToken)}`;
+    const url = `${baseHost}/v21.0/${endpointPath}${sep}access_token=${encodeURIComponent(cfg.igAccessToken)}`;
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(bodyObj)
     });
-    return res.json();
+    const data = await res.json();
+    if (data?.error) {
+      console.error('Meta Graph API error:', JSON.stringify(data.error));
+    }
+    return data;
   }
 
   async function generateFounderReply(lead, userText, docUrl) {

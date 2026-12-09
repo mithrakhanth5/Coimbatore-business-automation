@@ -309,12 +309,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             headers: { 'Content-Type': 'application/json', 'X-goog-api-key': cfg.geminiApiKey },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json' }
+              generationConfig: {
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingBudget: 0 }
+              }
             }),
             signal: AbortSignal.timeout(8000)
           }
         );
         const data = await res.json();
+        if (!res.ok || data?.error) {
+          console.error('Gemini API HTTP error:', res.status, JSON.stringify(data?.error || data));
+        }
         const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -462,9 +468,13 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   }
 
   function renderDocHtml(doc, cfg, baseUrl) {
-    const waHref = cfg.founderWhatsapp
+    const igHandle = (process.env.IG_USERNAME || 'mithran.automation').trim().replace(/^@/, '');
+    const ctaHref = cfg.founderWhatsapp
       ? `https://wa.me/${cfg.founderWhatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi Mithran, I checked the ${doc.title} from Instagram and want a free walkthrough.`)}`
-      : `${baseUrl}/ig-founder`;
+      : `https://ig.me/m/${encodeURIComponent(igHandle)}`;
+    const ctaLabel = cfg.founderWhatsapp
+      ? 'Request Free 48-Hour Workflow Audit →'
+      : 'Reply on Instagram DM for Your Free 48-Hour Audit →';
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -495,7 +505,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       <div class="sum">${escapeHtml(doc.summary)}</div>
       <ul>${doc.highlights.map((h) => `<li>✓ ${escapeHtml(h)}</li>`).join('')}</ul>
     </div>
-    <a class="cta" href="${escapeHtml(waHref)}">Request Free 48-Hour Workflow Audit →</a>
+    <a class="cta" href="${escapeHtml(ctaHref)}">${escapeHtml(ctaLabel)}</a>
     <div class="foot">Conceptual workflow overview • Human approvals stay mandatory for pricing, credit &amp; quality sign-off</div>
   </div>
 </body>

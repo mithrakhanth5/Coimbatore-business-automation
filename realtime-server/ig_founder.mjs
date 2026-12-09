@@ -263,7 +263,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `1. Reply naturally in the EXACT same language/script the client uses (English, Tamil தமிழ், Tanglish, Malayalam മലയാളം, Manglish, or Hindi हिन्दी).`,
       `2. Keep replies crisp, human, warm, and mobile-friendly (2–4 short sentences max, like a real founder texting on Instagram DM).`,
       `3. NEVER invent fixed software pricing or fake client metrics. Offer a free 48-hour operational gap audit or consultation call.`,
-      `4. Use this context document if helpful and include its URL cleanly when relevant: "${doc.title}" -> ${docUrl} (summary: ${doc.summary}).`,
+      `4. Keep normal DM chat natural without dropping web links unless the client specifically asks for a guide or mentions Tea, Jewellery, or Coconut Mandi (never auto-send the generic /docs/overview link in DM greetings). When relevant for Tea/Jewellery/Mandi, you may reference: "${doc.title}" -> ${docUrl}.`,
       cfg.founderWhatsapp ? `5. Direct WhatsApp handoff option if client is ready to talk: ${cfg.founderWhatsapp}.` : `5. Ask for their WhatsApp number and business name + city when they want a custom walkthrough or gap audit.`,
       `6. Guide end-to-end conversation cleanly: understand their pain point -> share relevant doc/audit fit -> qualify business scale -> capture name, business name, city, and WhatsApp/phone -> confirm founder follow-up.`,
       ``,
@@ -334,9 +334,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     // Deterministic zero-API fallback (works even if GEMINI_API_KEY hits rate limit)
     const phoneMatch = userText.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
     const hasPhone = Boolean(phoneMatch || lead.phoneOrWhatsapp);
+    const wantsSpecificDoc = lead.topic !== 'general' && !lead.docSent && /(guide|doc|pdf|link|brochure|details|tea|chai|estate|jewel|gold|sparkle|coco|mandi|copra)/i.test(userText);
     let reply = '';
-    if (!lead.docSent) {
+    if (wantsSpecificDoc) {
       reply = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
+    } else if ((lead.history || []).length === 0) {
+      reply = `Vanakkam! Welcome to Mithran Automations ⚡\n\nWhat type of business do you run (Tea estate, Jewellery showroom, Wholesale/Mandi, or another industry), and which daily manual task takes the most time right now?`;
     } else if (!hasPhone) {
       reply = `Got it — we automate ${doc.title.toLowerCase()} workflows with human approvals built in. If you'd like a free 48-hour gap audit or demo, share your Business Name, City, and WhatsApp number right here!`;
     } else {
@@ -346,7 +349,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       reply,
       language: 'en',
       topic: lead.topic,
-      includeDoc: !lead.docSent,
+      includeDoc: wantsSpecificDoc,
       extracted: {
         name: null,
         businessName: null,
@@ -381,7 +384,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const finalDocUrl = buildDocUrl(baseUrl, nextTopic);
 
     let finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || doc.dmOpener);
-    if (ai.includeDoc && !finalReply.includes('/docs/')) {
+    if (ai.includeDoc && nextTopic !== 'general' && !finalReply.includes('/docs/')) {
       finalReply = `${finalReply}\n\n📄 Guide: ${finalDocUrl}`;
     }
 

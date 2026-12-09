@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mithran Automations — Instagram AI Founder Console ($0 Stack)</title>
+  <style>
+    :root {
+      --bg: #07130f;
+      --surface: #0c1f18;
+      --card: #10281f;
+      --border: rgba(212, 175, 55, 0.24);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --gold: #f5c451;
+      --emerald: #34d399;
+      --emerald-dim: rgba(52, 211, 153, 0.14);
+      --text: #eef6f2;
+      --muted: #9eb7ab;
+      --danger: #f87171;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #103226 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: rgba(7, 19, 15, 0.88);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gold), #b4821e);
+      color: #07130f;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: 0.2px;
+    }
+    .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .pill.ok { color: #d1fae5; border-color: rgba(52, 211, 153, 0.35); background: rgba(16, 185, 129, 0.12); }
+    .pill.ok .dot { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .pill.warn { color: #fef3c7; border-color: rgba(251, 191, 36, 0.35); background: rgba(245, 158, 11, 0.12); }
+    .pill.warn .dot { background: var(--warn); }
+
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 18px;
+    }
+    @media (max-width: 1020px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+      margin: 0;
+    }
+    .card-hint { font-size: 12px; color: var(--muted); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 140px; }
+    label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+    input, select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+    button {
+      background: linear-gradient(135deg, var(--gold), #d99b26);
+      color: #07130f;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 15px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    button:hover { opacity: 0.94; transform: translateY(-1px); }
+    button:disabled { opacity: 0.5; cursor: wait; transform: none; }
+    button.secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      font-weight: 600;
+    }
+    button.chip {
+      background: rgba(52, 211, 153, 0.1);
+      color: #a7f3d0;
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .preview-box {
+      margin-top: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      display: none;
+    }
+    .preview-box.visible { display: block; }
+    .preview-label { font-size: 11px; color: var(--emerald); text-transform: uppercase; font-weight: 700; margin-top: 6px; }
+    .preview-label:first-child { margin-top: 0; }
+    a.doc-link {
+      color: var(--gold);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    a.doc-link:hover { text-decoration: underline; }
+
+    .chat-log {
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px;
+      height: 310px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    .msg {
+      max-width: 85%;
+      padding: 9px 13px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: rgba(245, 196, 81, 0.16);
+      border: 1px solid rgba(245, 196, 81, 0.35);
+      color: #fef3c7;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--card);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+    }
+    .msg-meta {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .lead-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--card);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .lead-kv { color: var(--muted); }
+    .lead-kv strong { color: var(--text); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+    tr.lead-row { cursor: pointer; transition: background 0.12s; }
+    tr.lead-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .stage {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.15);
+      color: #cbd5e1;
+    }
+    .stage.comment_dm_sent { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+    .stage.engaged { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
+    .stage.qualified { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      margin-top: 6px;
+      word-break: break-all;
+    }
+    .docs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .doc-pill {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--gold);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .doc-pill:hover { background: rgba(245, 196, 81, 0.12); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">MA</div>
+      <div>
+        <h1>Mithran Automations — Instagram AI Founder Console</h1>
+        <div class="sub">$0/month Hybrid Stack: Direct Meta Webhooks + Comment-to-Doc + Bridge API + Gemini AI Founder</div>
+      </div>
+    </div>
+    <div class="badges" id="statusBadges">
+      <span class="pill"><span class="dot"></span> Loading status…</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="stack">
+      <!-- Comment-to-DM Trigger Simulator -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">1. Reel Comment → Auto-DM Document Trigger</h2>
+          <span class="card-hint">POST /api/ig-comment &amp; Meta changes[comments]</span>
+        </div>
+        <div class="row">
+          <div class="field" style="max-width: 170px;">
+            <label for="commentUsername">Instagram Handle</label>
+            <input id="commentUsername" value="coimbatore_jewels" />
+          </div>
+          <div class="field" style="max-width: 175px;">
+            <label for="commentPostTopic">Reel / Video Topic</label>
+            <select id="commentPostTopic">
+              <option value="">Auto-detect from comment</option>
+              <option value="tea">Tea Plantation Reel</option>
+              <option value="jewellery">Jewellery Retail Reel</option>
+              <option value="mandi">Coconut / Mandi Reel</option>
+              <option value="general">General Automation Reel</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="commentText">Comment Text</label>
+            <input id="commentText" value="GOLD guide please!" />
+          </div>
+          <div class="field" style="flex: 0 0 auto; justify-content: flex-end;">
+            <button id="btnTriggerComment">Trigger Comment DM</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top: 9px;">
+          <button class="chip" data-comment="TEA" data-topic="tea">Quick test: "TEA"</button>
+          <button class="chip" data-comment="GOLD" data-topic="jewellery">Quick test: "GOLD"</button>
+          <button class="chip" data-comment="COCONUT rate automation" data-topic="mandi">Quick test: "COCONUT"</button>
+          <button class="chip" data-comment="DEMO" data-topic="general">Quick test: "DEMO"</button>
+        </div>
+
+        <div class="preview-box" id="commentPreview">
+          <div class="preview-label">Public Reel Comment Reply</div>
+          <div id="previewPublicReply"></div>
+          <div class="preview-label">Private DM Sent Automatically</div>
+          <div id="previewDmText"></div>
+          <div style="margin-top: 8px;">
+            <a id="previewDocLink" class="doc-link" href="#" target="_blank" rel="noopener">Open Delivered Document →</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- End-to-End Multi-turn AI Founder DM Simulator -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">2. End-to-End AI Founder DM Conversation</h2>
+          <div class="row" style="gap: 6px;">
+            <button class="secondary" id="btnNewSession" style="padding: 5px 10px; font-size: 12px;">+ New Prospect</button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom: 8px;">
+          <div class="field" style="max-width: 190px;">
+            <label for="dmSenderId">Session Sender ID</label>
+            <input id="dmSenderId" value="sim_prospect_1" />
+          </div>
+          <div class="field" style="max-width: 180px;">
+            <label for="dmUsername">IG Username</label>
+            <input id="dmUsername" value="coimbatore_jewels" />
+          </div>
+          <div class="field" style="max-width: 150px;">
+            <label for="dmTopic">Topic Override</label>
+            <select id="dmTopic">
+              <option value="">Auto</option>
+              <option value="tea">tea</option>
+              <option value="jewellery">jewellery</option>
+              <option value="mandi">mandi</option>
+              <option value="general">general</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="lead-strip" id="activeLeadStrip">
+          <span class="lead-kv">Stage: <strong id="stripStage">new</strong></span>
+          <span class="lead-kv">Topic: <strong id="stripTopic">general</strong></span>
+          <span class="lead-kv">Business: <strong id="stripBiz">—</strong></span>
+          <span class="lead-kv">City: <strong id="stripCity">—</strong></span>
+          <span class="lead-kv">WhatsApp: <strong id="stripPhone">—</strong></span>
+          <span class="lead-kv">Doc Sent: <strong id="stripDoc">No</strong></span>
+        </div>
+
+        <div class="chat-log" id="chatLog">
+          <div class="msg assistant">Trigger a Reel comment above or send a client DM below to test the multilingual AI Founder flow (English / Tamil / Malayalam / Hindi / Tanglish).</div>
+        </div>
+
+        <div class="row" id="quickReplyChips" style="margin-bottom: 8px;">
+          <button class="chip quick-dm" data-dm="Hi, how does your jewellery WhatsApp price automation work?">EN Inquiry</button>
+          <button class="chip quick-dm" data-dm="Vanakkam bro, naanga Pollachi la coconut wholesale panrom. Rate update automation epdi work aagum?">Tanglish (Mandi)</button>
+          <button class="chip quick-dm" data-dm="നമസ്കാരം, മൂന്നാറിൽ ഞങ്ങളുടെ തേയില എസ്റ്റേറ്റ് ഉണ്ട്. ഡെയ്ലി മസ്റ്റർ റോൾ ഓട്ടോമേഷൻ വേണം.">Malayalam (Tea)</button>
+          <button class="chip quick-dm" data-dm="Sure! We are Sri Lakshmi Jewellers in RS Puram Coimbatore, WhatsApp 9842201122. Send demo!">Share Lead +91</button>
+        </div>
+
+        <form id="dmForm" class="row">
+          <input id="dmInput" placeholder="Type client DM in English, Tamil, Malayalam, or Hindi..." style="flex: 1;" required />
+          <button type="submit" id="btnSendDm">Send DM</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="stack">
+      <!-- Live CRM Leads Table -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">3. Live Captured Instagram Leads CRM</h2>
+          <span class="card-hint" id="leadCountHint">0 leads</span>
+        </div>
+        <div style="overflow-x: auto; max-height: 360px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Prospect</th>
+                <th>Topic</th>
+                <th>Business / City</th>
+                <th>WhatsApp</th>
+                <th>Stage</th>
+                <th>Alert</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody">
+              <tr><td colspan="6" style="color: var(--muted);">No leads yet. Trigger a comment or DM test on the left.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Hosted Proposal Docs + $0 Meta Setup Checklist -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">4. Hosted Proposal Docs &amp; $0 Meta Webhook Setup</h2>
+          <span class="card-hint">Click to preview mobile doc pages</span>
+        </div>
+        <div class="docs-bar">
+          <a class="doc-pill" href="/docs/tea" target="_blank" rel="noopener">📄 /docs/tea</a>
+          <a class="doc-pill" href="/docs/jewellery" target="_blank" rel="noopener">💎 /docs/jewellery</a>
+          <a class="doc-pill" href="/docs/mandi" target="_blank" rel="noopener">🥥 /docs/mandi</a>
+          <a class="doc-pill" href="/docs/overview" target="_blank" rel="noopener">⚡ /docs/overview</a>
+          <a class="doc-pill" href="/privacy" target="_blank" rel="noopener">🔒 /privacy</a>
+          <a class="doc-pill" href="/data-deletion" target="_blank" rel="noopener">🗑 /data-deletion</a>
+        </div>
+
+        <div style="margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.55;">
+          <div><strong style="color: var(--text);">Option A — Direct Meta Instagram API ($0/mo):</strong> Paste these endpoints into Meta Developers → Instagram → API setup with Instagram login → Webhooks:</div>
+          <div class="code-line"><span>Callback URL: <span id="webhookUrl"></span></span><button class="secondary copy-btn" data-copy="webhookUrl" style="padding: 4px 8px; font-size: 11px;">Copy</button></div>
+          <div class="code-line"><span>Bridge API (Option B Make/n8n/CF Worker): <span id="bridgeUrl"></span></span><button class="secondary copy-btn" data-copy="bridgeUrl" style="padding: 4px 8px; font-size: 11px;">Copy</button></div>
+          <div style="margin-top: 10px;">
+            <strong style="color: var(--text);">Required Meta Scopes:</strong>
+            <code>instagram_business_basic</code>, <code>instagram_business_manage_messages</code>, <code>instagram_business_manage_comments</code>
+          </div>
+          <div style="margin-top: 6px;">
+            <strong style="color: var(--text);">Render Free Env Vars:</strong>
+            <code>IG_VERIFY_TOKEN</code>, <code>IG_APP_SECRET</code>, <code>IG_ACCESS_TOKEN</code>, <code>IG_ACCOUNT_ID</code>, <code>FOUNDER_WHATSAPP</code>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const originUrl = window.location.origin;
+    document.getElementById('webhookUrl').textContent = originUrl + '/webhooks/instagram';
+    document.getElementById('bridgeUrl').textContent = originUrl + '/api/founder-agent';
+
+    let allLeads = [];
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderBadges(cfg) {
+      const box = document.getElementById('statusBadges');
+      if (!cfg) return;
+      const items = [
+        { label: cfg.metaDirectReady ? 'Meta Direct IG: Ready' : 'Meta Direct IG: Pending Keys', ok: cfg.metaDirectReady },
+        { label: cfg.metaSignatureEnforced ? 'HMAC Sig: Enforced' : 'HMAC Sig: Optional', ok: cfg.metaSignatureEnforced },
+        { label: cfg.geminiReady ? 'Gemini AI: Active' : 'Gemini AI: Fallback Mode', ok: cfg.geminiReady },
+        { label: cfg.telegramReady ? 'Telegram Alerts: On' : 'Telegram Alerts: Off', ok: cfg.telegramReady },
+        { label: 'Hosting Cost: $0/mo', ok: true }
+      ];
+      box.innerHTML = items.map(i =>
+        `<span class="pill ${i.ok ? 'ok' : 'warn'}"><span class="dot"></span>${esc(i.label)}</span>`
+      ).join('');
+    }
+
+    function renderChatFromLead(lead) {
+      const log = document.getElementById('chatLog');
+      document.getElementById('stripStage').textContent = lead?.stage || 'new';
+      document.getElementById('stripTopic').textContent = lead?.topic || 'general';
+      document.getElementById('stripBiz').textContent = lead?.businessName || '—';
+      document.getElementById('stripCity').textContent = lead?.city || '—';
+      document.getElementById('stripPhone').textContent = lead?.phoneOrWhatsapp || '—';
+      document.getElementById('stripDoc').textContent = lead?.docSent ? 'Yes' : 'No';
+
+      if (!lead || !Array.isArray(lead.history) || lead.history.length === 0) {
+        log.innerHTML = '<div class="msg assistant">Ready. Send a client DM below to converse with Mithran AI Founder.</div>';
+        return;
+      }
+      log.innerHTML = lead.history.map(m => {
+        const cls = m.role === 'user' ? 'user' : 'assistant';
+        const time = m.at ? new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        return `<div class="msg ${cls}">${esc(m.text)}<div class="msg-meta">${cls === 'user' ? '@' + esc(lead.username || 'prospect') : 'Mithran AI Founder'} · ${esc(time)}</div></div>`;
+      }).join('');
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function renderLeadsTable(leads) {
+      allLeads = Array.isArray(leads) ? leads : [];
+      document.getElementById('leadCountHint').textContent = `${allLeads.length} lead${allLeads.length === 1 ? '' : 's'}`;
+      const tbody = document.getElementById('leadsTableBody');
+      if (allLeads.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color: var(--muted);">No leads yet. Trigger a comment or DM test on the left.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = allLeads.map(l => {
+        const bizCity = [l.businessName, l.city].filter(Boolean).join(' · ') || '—';
+        const alertText = l.notifiedFounder ? '✅ Sent' : '—';
+        return `<tr class="lead-row" data-sender="${esc(l.senderId)}">
+          <td><strong>@${esc(l.username || l.senderId)}</strong><br><span style="color:var(--muted);font-size:11px;">${esc(l.channel || 'ig')} · ${esc(l.language || 'en')}</span></td>
+          <td><code>${esc(l.topic || 'general')}</code></td>
+          <td>${esc(bizCity)}</td>
+          <td>${esc(l.phoneOrWhatsapp || '—')}</td>
+          <td><span class="stage ${esc(l.stage)}">${esc(l.stage || 'new')}</span></td>
+          <td>${alertText}</td>
+        </tr>`;
+      }).join('');
+
+      const activeId = document.getElementById('dmSenderId').value.trim();
+      const matched = allLeads.find(l => l.senderId === activeId);
+      if (matched) renderChatFromLead(matched);
+    }
+
+    async function refreshLeads() {
+      try {
+        const res = await fetch('/api/ig-leads');
+        const data = await res.json();
+        renderBadges(data.configStatus);
+        renderLeadsTable(data.leads);
+      } catch (err) {
+        console.error('Failed to load IG leads:', err);
+      }
+    }
+
+    // Live SSE subscription
+    try {
+      const evtSource = new EventSource('/api/ig-events');
+      evtSource.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.leads) renderLeadsTable(payload.leads);
+        } catch {}
+      };
+    } catch {}
+
+    // Trigger Comment-to-DM
+    async function triggerComment() {
+      const btn = document.getElementById('btnTriggerComment');
+      btn.disabled = true;
+      try {
+        const username = document.getElementById('commentUsername').value.trim() || 'reel_viewer';
+        const postTopic = document.getElementById('commentPostTopic').value;
+        const commentText = document.getElementById('commentText').value.trim() || 'DEMO';
+        const senderId = `sim_${username.replace(/[^a-zA-Z0-9_]/g, '')}`;
+        const res = await fetch('/api/ig-comment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ senderId, username, postTopic, commentText })
+        });
+        const data = await res.json();
+        document.getElementById('previewPublicReply').textContent = data.public_comment_reply || '';
+        document.getElementById('previewDmText').textContent = data.dm_sent_text || '';
+        const link = document.getElementById('previewDocLink');
+        link.href = data.doc_url || '/docs/overview';
+        link.textContent = `Open ${data.topic || 'general'} document (${data.doc_url}) →`;
+        document.getElementById('commentPreview').classList.add('visible');
+
+        document.getElementById('dmSenderId').value = senderId;
+        document.getElementById('dmUsername').value = username;
+        if (data.lead) renderChatFromLead(data.lead);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('btnTriggerComment').addEventListener('click', triggerComment);
+    document.querySelectorAll('[data-comment]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('commentText').value = btn.dataset.comment;
+        document.getElementById('commentPostTopic').value = btn.dataset.topic || '';
+        triggerComment();
+      });
+    });
+
+    // Send Multi-Turn DM
+    async function sendFounderDm(text) {
+      const btn = document.getElementById('btnSendDm');
+      btn.disabled = true;
+      try {
+        const senderId = document.getElementById('dmSenderId').value.trim() || 'sim_prospect_1';
+        const username = document.getElementById('dmUsername').value.trim() || 'prospect';
+        const topic = document.getElementById('dmTopic').value;
+        const res = await fetch('/api/founder-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ senderId, username, topic, text, channel: 'simulator' })
+        });
+        const data = await res.json();
+        if (data.lead) renderChatFromLead(data.lead);
+        if (Array.isArray(data.quick_replies) && data.quick_replies.length > 0) {
+          const qrBox = document.getElementById('quickReplyChips');
+          qrBox.innerHTML = data.quick_replies.map(q =>
+            `<button type="button" class="chip quick-dm" data-dm="${esc(q)}">${esc(q)}</button>`
+          ).join('') + `<button type="button" class="chip quick-dm" data-dm="Yes, Coimbatore Sri Textiles, WhatsApp 9842201122">Share Sample +91</button>`;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('dmForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('dmInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      sendFounderDm(text);
+    });
+
+    document.getElementById('quickReplyChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('.quick-dm');
+      if (!btn) return;
+      sendFounderDm(btn.dataset.dm);
+    });
+
+    document.getElementById('btnNewSession').addEventListener('click', () => {
+      const rand = Math.floor(100 + Math.random() * 900);
+      document.getElementById('dmSenderId').value = `sim_prospect_${rand}`;
+      document.getElementById('dmUsername').value = `prospect_${rand}`;
+      renderChatFromLead(null);
+    });
+
+    document.getElementById('leadsTableBody').addEventListener('click', (e) => {
+      const row = e.target.closest('.lead-row');
+      if (!row) return;
+      const lead = allLeads.find(l => l.senderId === row.dataset.sender);
+      if (!lead) return;
+      document.getElementById('dmSenderId').value = lead.senderId;
+      document.getElementById('dmUsername').value = lead.username || 'prospect';
+      renderChatFromLead(lead);
+    });
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const text = document.getElementById(btn.dataset.copy).textContent;
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+      });
+    });
+
+    refreshLeads();
+  </script>
+</body>
+</html>

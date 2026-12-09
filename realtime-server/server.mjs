@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { createIgFounderModule } from './ig_founder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -710,13 +711,20 @@ async function pollTelegram() {
   setImmediate(pollTelegram);
 }
 
-function readBody(req) {
+function readRawBody(req) {
   return new Promise((resolve) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
-    req.on('end', () => resolve(raw ? JSON.parse(raw) : {}));
+    req.on('end', () => resolve(raw));
   });
 }
+
+async function readBody(req) {
+  const raw = await readRawBody(req);
+  return raw ? JSON.parse(raw) : {};
+}
+
+const igFounder = createIgFounderModule({ rootDir, tgCall });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -727,11 +735,22 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         botConfigured: Boolean(BOT_TOKEN),
         geminiConfigured: Boolean(GEMINI_API_KEY),
+        igDirectConfigured: Boolean((process.env.IG_ACCESS_TOKEN || '').trim() && (process.env.IG_ACCOUNT_ID || '').trim()),
         lastPollStatus,
         lastPollError,
         lastUpdateId
       })
     );
+    return;
+  }
+
+  try {
+    if (await igFounder.handleRequest(req, res, url, readRawBody)) return;
+  } catch (err) {
+    console.error('IG Founder route error:', err.message);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Internal server error' }));
+    }
     return;
   }
 

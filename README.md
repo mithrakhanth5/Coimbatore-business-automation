@@ -1,16 +1,11 @@
-# Coimbatore Business Process Automation
+# Mithran Automations — Instagram AI Founder & Workflow Server
 
-GitHub-hosted automation demo & operating toolkit for Coimbatore SMEs (starting with **A. Rangaswamy Chettiar Sons & Co. / Rengas Supermarket**).
+Zero-dependency Node.js 22 server powering:
 
-## Structure
-- [index.html](./index.html) — GitHub Pages interactive demo (Sandbox + optional live GitHub Actions `repository_dispatch`)
-- [.github/workflows/process-order.yml](./.github/workflows/process-order.yml) — Parses incoming orders, blocks duplicates, updates `data/orders.json` & `data/inventory.json`, and sends WhatsApp Cloud API messages
-- [.github/workflows/daily-founder-snapshot.yml](./.github/workflows/daily-founder-snapshot.yml) — Scheduled 9:00 PM IST (`30 15 * * *` UTC) founder summary & low-stock report
-- [01_crm_prospect_tracker.csv](./01_crm_prospect_tracker.csv) — Coimbatore prospect pipeline
-- [02_roi_payback_calculator.html](./02_roi_payback_calculator.html) — Discovery ROI & payback calculator
-- `03_templates/` — Discovery, Pilot SOW, UAT/Handover, and Outreach templates
+- **Direct Meta Instagram Webhooks (`/webhooks/instagram`)** — handles incoming Instagram DMs and Reel/Post `comments` (`TEA`, `GOLD`, `COCONUT`, `DEMO`) with HMAC-SHA256 signature verification.
+- **Multilingual AI Founder Replies (`Gemini` + deterministic fallback)** — replies in English, Tamil/Tanglish, Malayalam, or Hindi and qualifies leads.
+- **Hosted Mobile Guides (`/docs/tea`, `/docs/jewellery`, `/docs/mandi`, `/docs/overview`)** and Meta compliance pages (`/privacy`, `/data-deletion`).
+- **Private Lead Console (`/ig-founder`)** & Telegram founder alerts (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`).
+- **Universal Bridge API (`/api/founder-agent`, `/api/ig-comment`)** for Make, n8n, or Cloudflare Workers.
 
-## Setup on GitHub
-1. Push this repo to `https://github.com/mithrakhanth5/Coimbatore-business-automation.git`.
-2. Enable **GitHub Pages** (**Settings → Pages → Deploy from `main` / `/ (root)`**).
-3. *(Optional for live WhatsApp)* Add `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `WHATSAPP_TO_NUMBER` under **Settings → Secrets and variables → Actions**.
+See [realtime-server/README.md](realtime-server/README.md) for environment variables and local run instructions.

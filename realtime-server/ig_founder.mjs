@@ -215,10 +215,11 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return lead;
   }
 
-  const LANG_BUTTONS = ['1. English', '2. Hindi', '3. Malayalam', '4. Tamil'];
-  const MEET_BUTTONS = ['Yes, Book Meet', 'No, WhatsApp Only'];
+  const LANG_BUTTONS = ['1. English', '2. Hindi', '3. Malayalam', '4. Tamil', 'Reset Chat'];
+  const MEET_BUTTONS = ['Yes, Book Meet', 'No, WhatsApp Only', 'Change Language'];
   const LANG_NAMES = { en: 'English', hi: 'Hindi', ml: 'Malayalam', ta: 'Tamil' };
-  const RESTART_REGEX = /^(hi|hello|hey|restart|start|reset|vanakkam|namaskaram|namaste|new|menu)$/i;
+  const RESTART_REGEX = /^(hi|hello|hey|restart|reset|reset chat|start|start over|new|menu|vanakkam|namaskaram|namaste)$/i;
+  const CHANGE_LANG_REGEX = /(change\s*lang|switch\s*lang|other\s*lang|different\s*lang|wrong\s*lang|lang(?:uage)?\s*(?:change|reset|switch|select|option)|reset\s*(?:chat|lang)|restart|start\s*over|speak\s+(?:tamil|hindi|malayalam|english)|talk\s+in\s+(?:tamil|hindi|malayalam|english)|மொழி|भाषा|ഭാഷ)/i;
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
   const THREE_DAYS_MS = 72 * 60 * 60 * 1000;
   const MAX_FOLLOW_UPS = 12;
@@ -368,7 +369,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
   async function sendIgDmWithButtons(accountPath, senderId, text, quickReplies = []) {
     if (Array.isArray(quickReplies) && quickReplies.length > 0) {
-      const qrPayload = quickReplies.slice(0, 4).map((q) => ({
+      const qrPayload = quickReplies.slice(0, 6).map((q) => ({
         content_type: 'text',
         title: String(q).slice(0, 20),
         payload: String(q).slice(0, 100)
@@ -526,10 +527,10 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const existing = readLeadsDb(leadsPath).leads.find((l) => l.senderId === String(senderId));
     const trimmed = String(text || '').trim();
 
-    // Handle closed conversations: stay closed unless user explicitly restarts
+    // Handle closed conversations: stay closed unless user explicitly restarts or asks to change language
     if (existing?.closed) {
-      if (RESTART_REGEX.test(trimmed)) {
-        const welcome = `Hey friend! 😊 Welcome back to Mithran Automations! Which language are you comfortable chatting in?\n\n1. English\n2. Hindi\n3. Malayalam\n4. Tamil`;
+      if (RESTART_REGEX.test(trimmed) || CHANGE_LANG_REGEX.test(trimmed)) {
+        const welcome = `Hey friend! 😊 Happy to reset! Pick the language you're most comfortable in:\n\n1. English\n2. Hindi\n3. Malayalam\n4. Tamil`;
         const lead = upsertLead(senderId, {
           closed: false,
           closedReason: null,
@@ -548,7 +549,21 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       const lead = upsertLead(senderId, {
         history: [...(existing.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: closedMsg, at: now }].slice(-20)
       });
-      return { ok: true, reply: closedMsg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.email || lead.phoneOrWhatsapp), quick_replies: [], lead };
+      return { ok: true, reply: closedMsg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.email || lead.phoneOrWhatsapp), quick_replies: ['Reset Chat'], lead };
+    }
+
+    // Mid-conversation: if user asks to change language or reset, immediately give language + Reset buttons
+    if (existing && (existing.step || 'lang_select') !== 'lang_select' && CHANGE_LANG_REGEX.test(trimmed)) {
+      const resetMsg = `No worries at all, friend! 😊 Let's switch it up — choose your preferred language below (or tap Reset Chat):`;
+      const lead = upsertLead(senderId, {
+        language: 'auto',
+        step: 'lang_select',
+        stage: 'discovering',
+        followUpCount: 0,
+        lastUserMessageAt: now,
+        history: [...(existing.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: resetMsg, at: now }].slice(-20)
+      });
+      return { ok: true, reply: resetMsg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: LANG_BUTTONS, lead };
     }
 
     // Active user message resets follow-up counter

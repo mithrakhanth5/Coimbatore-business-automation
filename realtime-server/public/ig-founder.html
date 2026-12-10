@@ -273,6 +273,7 @@
     .stage.engaged { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
     .stage.qualified { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
     .stage.meet_booked { background: rgba(245, 196, 81, 0.24); color: #fde68a; border: 1px solid rgba(245, 196, 81, 0.5); }
+    .stage.closed, .stage.closed_timeout { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
 
     .code-line {
       display: flex;
@@ -416,10 +417,11 @@
         </div>
 
         <div class="row" id="quickReplyChips" style="margin-bottom: 8px;">
-          <button class="chip quick-dm" data-dm="Hi, how does your jewellery WhatsApp price automation work?">EN Inquiry</button>
-          <button class="chip quick-dm" data-dm="Vanakkam bro, naanga Pollachi la coconut wholesale panrom. Rate update automation epdi work aagum?">Tanglish (Mandi)</button>
-          <button class="chip quick-dm" data-dm="നമസ്കാരം, മൂന്നാറിൽ ഞങ്ങളുടെ തേയില എസ്റ്റേറ്റ് ഉണ്ട്. ഡെയ്ലി മസ്റ്റർ റോൾ ഓട്ടോമേഷൻ വേണം.">Malayalam (Tea)</button>
-          <button class="chip quick-dm" data-dm="Sure! We are Sri Lakshmi Jewellers in RS Puram Coimbatore, WhatsApp 9842201122. Send demo!">Share Lead +91</button>
+          <button class="chip quick-dm" data-dm="Hi">Start ("Hi")</button>
+          <button class="chip quick-dm" data-dm="1. English">1. English</button>
+          <button class="chip quick-dm" data-dm="2. Hindi">2. Hindi</button>
+          <button class="chip quick-dm" data-dm="3. Malayalam">3. Malayalam</button>
+          <button class="chip quick-dm" data-dm="4. Tamil">4. Tamil</button>
         </div>
 
         <form id="dmForm" class="row">
@@ -557,7 +559,7 @@
         const contact = [l.phoneOrWhatsapp, l.email].filter(Boolean).join(' · ') || '—';
         const alertText = l.notifiedFounder ? '✅ Sent' : '—';
         return `<tr class="lead-row" data-sender="${esc(l.senderId)}">
-          <td><strong>@${esc(l.username || l.senderId)}</strong><br><span style="color:var(--muted);font-size:11px;">${esc(l.name || l.channel || 'ig')} · ${esc(l.language || 'en')}</span></td>
+          <td><strong>@${esc(l.username || l.senderId)}</strong><br><span style="color:var(--muted);font-size:11px;">${esc(l.name || l.channel || 'ig')} · ${esc(l.language || 'en')} · f/u:${esc(l.followUpCount || 0)}</span></td>
           <td><code>${esc(l.industryName || l.topic || 'general')}</code></td>
           <td>${esc(bizCity)}</td>
           <td>${esc(contact)}</td>
@@ -651,7 +653,10 @@
           const qrBox = document.getElementById('quickReplyChips');
           qrBox.innerHTML = data.quick_replies.map(q =>
             `<button type="button" class="chip quick-dm" data-dm="${esc(q)}">${esc(q)}</button>`
-          ).join('') + `<button type="button" class="chip quick-dm" data-dm="Yes, Coimbatore Sri Textiles, WhatsApp 9842201122">Share Sample +91</button>`;
+          ).join('');
+        } else if (data.lead?.closed) {
+          document.getElementById('quickReplyChips').innerHTML =
+            `<button type="button" class="chip quick-dm" data-dm="Restart">Restart Conversation</button>`;
         }
       } finally {
         btn.disabled = false;

@@ -185,6 +185,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         industryId: patch.industryId || null,
         industryName: patch.industryName || null,
         language: 'auto',
+        step: 'lang_select',
+        closed: false,
+        closedReason: null,
+        lastUserMessageAt: now,
+        followUpCount: 0,
+        lastFollowUpAt: null,
         painPoint: null,
         monthlyScale: null,
         phoneOrWhatsapp: null,
@@ -201,12 +207,79 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       db.leads.unshift(lead);
     }
     for (const [k, v] of Object.entries(patch)) {
-      if (v !== undefined && v !== null && v !== '') lead[k] = v;
+      if (v !== undefined) lead[k] = v;
     }
     lead.updatedAt = now;
     writeLeadsDb(leadsPath, db);
     broadcastLeads();
     return lead;
+  }
+
+  const LANG_BUTTONS = ['1. English', '2. Hindi', '3. Malayalam', '4. Tamil'];
+  const MEET_BUTTONS = ['Yes, Book Meet', 'No, WhatsApp Only'];
+  const LANG_NAMES = { en: 'English', hi: 'Hindi', ml: 'Malayalam', ta: 'Tamil' };
+  const RESTART_REGEX = /^(hi|hello|hey|restart|start|reset|vanakkam|namaskaram|namaste|new|menu)$/i;
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+  const THREE_DAYS_MS = 72 * 60 * 60 * 1000;
+  const MAX_FOLLOW_UPS = 12;
+
+  function parseLanguageChoice(text = '') {
+    const t = String(text).trim().toLowerCase();
+    if (/^(1|1\.|1\.)/.test(t) || /\b(english|eng|en)\b/.test(t)) return 'en';
+    if (/^(2|2\.)/.test(t) || /(hindi|हिन्दी|हिंदी)/.test(t)) return 'hi';
+    if (/^(3|3\.)/.test(t) || /(malayalam|മലയാളം)/.test(t)) return 'ml';
+    if (/^(4|4\.)/.test(t) || /(tamil|தமிழ்)/.test(t)) return 'ta';
+    return null;
+  }
+
+  function localizedStrings(lang = 'en', founderEmail = 's.mithrakhanth@gmail.com') {
+    const map = {
+      en: {
+        industryAsk: `Awesome, English it is! 😊 Great to meet you, friend.\n\nTell me a bit about your business — which industry are you in, and what is the main daily task you want to automate?`,
+        meetAskEmail: `Yay, glad you're up for it! 🙌 A quick 15-min Google Meet with Mithran (${founderEmail}) will make everything super clear.\n\nDrop your Email ID right here (and your WhatsApp number if not shared yet) so we can send the Meet invite!`,
+        closedMeet: (email) => `Done, friend! 🎉 Noted ${email}. Mithran (${founderEmail}) will send your 15-min Google Meet invite and reach out on WhatsApp shortly.\n\nClosing this chat for now — just type "Restart" anytime if you need anything else! 😊`,
+        closedNoMeet: `Totally cool, friend! 👍 Mithran will connect with you on your WhatsApp number directly (drop your WhatsApp number here if you haven't yet).\n\nClosing this chat for now — type "Restart" anytime you want to chat again! 😊`,
+        alreadyClosed: `We're all wrapped up here, friend! 😊 Whenever you want to start a fresh chat, just reply "Restart".`,
+        followUp: (step) => step === 'lang_select'
+          ? `Hey friend! 😊 Just checking in — tap 1 (English), 2 (Hindi), 3 (Malayalam), or 4 (Tamil) whenever you're ready to chat!`
+          : `Hey friend! 👋 Just checking in — whenever you have a minute, share your industry or WhatsApp number so we can help simplify your daily work!`,
+        followUpTimeout: `Hey friend, looks like you're super busy right now so I'll close this chat for now! 😊 Type "Restart" anytime you're ready to pick back up.`
+      },
+      hi: {
+        industryAsk: `बढ़िया दोस्त, हम हिंदी में बात करते हैं! 😊\n\nबताइए, आपका बिजनेस किस इंडस्ट्री का है और आप रोज़ के किस काम को ऑटोमेट करना चाहते हैं?`,
+        meetAskEmail: `बहुत बढ़िया दोस्त! 🙌 Mithran (${founderEmail}) के साथ 15 मिनट की छोटी Google Meet में सब कुछ आसानी से समझ आ जाएगा।\n\nकृपया अपनी सही Email ID (और WhatsApp नंबर) यहाँ लिख दें ताकि हम Meet का इनवाइट भेज सकें!`,
+        closedMeet: (email) => `पक्का दोस्त! 🎉 हमने ${email} नोट कर लिया है। Mithran (${founderEmail}) जल्द ही 15 मिनट की Google Meet का लिंक भेजेंगे और WhatsApp पर भी बात करेंगे।\n\nअभी यह चैट बंद कर रहा हूँ — दोबारा शुरू करने के लिए "Restart" लिखें! 😊`,
+        closedNoMeet: `कोई बात नहीं दोस्त! 👍 Mithran सीधे आपके WhatsApp नंबर पर संपर्क करेंगे (अगर नहीं दिया है तो यहाँ लिख दें)।\n\nअभी चैट बंद कर रहा हूँ — कभी भी दोबारा बात करने के लिए "Restart" लिखें! 😊`,
+        alreadyClosed: `हमारी बात पूरी हो चुकी है दोस्त! 😊 नई चैट शुरू करने के लिए बस "Restart" लिखें।`,
+        followUp: (step) => step === 'lang_select'
+          ? `नमस्ते दोस्त! 😊 बस याद दिला रहा था — अपनी भाषा चुनें: 1. English, 2. Hindi, 3. Malayalam, 4. Tamil!`
+          : `नमस्ते दोस्त! 👋 बस पूछ रहा था — जब भी समय मिले अपना बिजनेस और WhatsApp नंबर बताएं, हम आपकी मदद के लिए तैयार हैं!`,
+        followUpTimeout: `दोस्त, लगता है आप अभी व्यस्त हैं, इसलिए अभी चैट बंद कर रहा हूँ। 😊 जब भी समय मिले "Restart" लिखकर वापस आ जाइए!`
+      },
+      ml: {
+        industryAsk: `സൂപ്പർ സുഹൃത്തേ, നമുക്ക് മലയാളത്തിൽ സംസാരിക്കാം! 😊\n\nനിങ്ങളുടെ ബിസിനസ്സ് ഏത് മേഖലയിലാണ്, ദിവസവും എന്ത് കാര്യമാണ് ഓട്ടോമേറ്റ് ചെയ്യാൻ ആഗ്രഹിക്കുന്നത്?`,
+        meetAskEmail: `അടിപൊളി സുഹൃത്തേ! 🙌 മിത്രനുമായി (${founderEmail}) വെറും 15 മിനിറ്റ് Google Meet-ൽ സംസാരിച്ചാൽ എല്ലാം വ്യക്തമാകും.\n\nMeet ഇൻവൈറ്റ് അയക്കാൻ നിങ്ങളുടെ Email ID-യും (കൂടാതെ WhatsApp നമ്പറും) ഇവിടെ ടൈപ്പ് ചെയ്യാമോ?`,
+        closedMeet: (email) => `സെറ്റ് സുഹൃത്തേ! 🎉 ${email} നോട്ട് ചെയ്തിട്ടുണ്ട്. മിത്രൻ (${founderEmail}) ഉടൻ 15 മിനിറ്റ് Google Meet ഇൻവൈറ്റും WhatsApp മെസ്സേജും അയക്കും.\n\nതൽക്കാലം ഈ ചാറ്റ് ക്ലോസ് ചെയ്യുന്നു — വീണ്ടും തുടങ്ങാൻ "Restart" എന്ന് അയക്കൂ! 😊`,
+        closedNoMeet: `ഒരു കുഴപ്പവുമില്ല സുഹൃത്തേ! 👍 മിത്രൻ നേരിട്ട് നിങ്ങളുടെ WhatsApp നമ്പറിൽ ബന്ധപ്പെടും (നമ്പർ തന്നിട്ടില്ലെങ്കിൽ ഇവിടെ അയക്കൂ).\n\nതൽക്കാലം ചാറ്റ് ക്ലോസ് ചെയ്യുന്നു — വീണ്ടും സംസാരിക്കാൻ "Restart" എന്ന് അയക്കൂ! 😊`,
+        alreadyClosed: `നമ്മുടെ സംസാരം പൂർത്തിയായി സുഹൃത്തേ! 😊 പുതിയൊരു ചാറ്റ് തുടങ്ങാൻ "Restart" എന്ന് അയക്കൂ.`,
+        followUp: (step) => step === 'lang_select'
+          ? `ഹായ് സുഹൃത്തേ! 😊 സംസാരിക്കാൻ ഇഷ്ടമുള്ള ഭാഷ തിരഞ്ഞെടുക്കൂ: 1. English, 2. Hindi, 3. Malayalam, 4. Tamil!`
+          : `ഹായ് സുഹൃത്തേ! 👋 തിരക്കിലാണോ? ഫ്രീ ആകുമ്പോൾ നിങ്ങളുടെ ബിസിനസ്സും WhatsApp നമ്പറും ഷെയർ ചെയ്യൂ, നമുക്ക് നോക്കാം!`,
+        followUpTimeout: `സുഹൃത്തേ, ഇപ്പോൾ തിരക്കിലാണെന്ന് തോന്നുന്നു, അതുകൊണ്ട് ഈ ചാറ്റ് ക്ലോസ് ചെയ്യുന്നു. 😊 എപ്പോൾ വേണമെങ്കിലും "Restart" അയച്ച് തിരിച്ചുവരാം!`
+      },
+      ta: {
+        industryAsk: `சூப்பர் நண்பா, தமிழ்லயே பேசலாம்! 😊\n\nநீங்க எந்த மாதிரி பிசினஸ் பண்றீங்க, அதுல தினமும் எந்த வேலையை ஈஸியா ஆட்டோமேட் பண்ண நினைக்கிறீங்க?`,
+        meetAskEmail: `சூப்பர் நண்பா! 🙌 மித்ரனோட (${founderEmail}) ஒரு சின்ன 15 நிமிஷம் Google Meet-ல பேசினா எல்லாமே தெளிவா புரியும்.\n\nMeet இன்வைட் அனுப்ப உங்க Email ID-யும் (WhatsApp நம்பர் இன்னும் தரலைன்னா அதையும்) இங்க டைப் பண்ணுங்க!`,
+        closedMeet: (email) => `செம நண்பா! 🎉 ${email} நோட் பண்ணிட்டேன். மித்ரன் (${founderEmail}) சீக்கிரமே 15 நிமிஷ Google Meet இன்வைட் அனுப்புவார், WhatsApp-லயும் பேசுவார்.\n\nஇப்போ இந்த சாட்டை முடிக்கிறேன் — எப்ப வேணாலும் திரும்ப பேச "Restart" அனுப்புங்க! 😊`,
+        closedNoMeet: `ஒரு பிரச்சனையும் இல்ல நண்பா! 👍 மித்ரன் நேரடியா உங்க WhatsApp நம்பருக்கு மெசேஜ் பண்ணுவார் (நம்பர் தரலைன்னா இங்க அனுப்புங்க).\n\nஇப்போ இந்த சாட்டை முடிக்கிறேன் — திரும்ப பேச "Restart" அனுப்புங்க! 😊`,
+        alreadyClosed: `நம்ம பேச்சு முடிஞ்சது நண்பா! 😊 புதுசா ஆரம்பிக்க "Restart" அனுப்புங்க.`,
+        followUp: (step) => step === 'lang_select'
+          ? `ஹாய் நண்பா! 😊 உங்களுக்கு வசதியான மொழியை தேர்ந்தெடுங்க: 1. English, 2. Hindi, 3. Malayalam, 4. Tamil!`
+          : `ஹாய் நண்பா! 👋 பிஸியா இருக்கீங்களா? ஃப்ரீ ஆகுறப்போ உங்க பிசினஸ் & WhatsApp நம்பரை அனுப்புங்க, நாம ஈஸியா செட் பண்ணிடலாம்!`,
+        followUpTimeout: `நண்பா, இப்போ நீங்க பிஸியா இருக்கீங்க போல — அதனால இந்த சாட்டை இப்போ க்ளோஸ் பண்றேன். 😊 எப்ப வேணாலும் "Restart" அனுப்பி திரும்ப வரலாம்!`
+      }
+    };
+    return map[lang] || map.en;
   }
 
   async function syncLeadToGoogleSheet(lead, latestMessage = '') {
@@ -293,6 +366,25 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     }
   }
 
+  async function sendIgDmWithButtons(accountPath, senderId, text, quickReplies = []) {
+    if (Array.isArray(quickReplies) && quickReplies.length > 0) {
+      const qrPayload = quickReplies.slice(0, 4).map((q) => ({
+        content_type: 'text',
+        title: String(q).slice(0, 20),
+        payload: String(q).slice(0, 100)
+      }));
+      const withQr = await callIgGraph(accountPath, {
+        recipient: { id: senderId },
+        message: { text, quick_replies: qrPayload }
+      });
+      if (!withQr?.error) return withQr;
+    }
+    return callIgGraph(accountPath, {
+      recipient: { id: senderId },
+      message: { text }
+    });
+  }
+
   async function generateFounderReply(lead, userText, docUrl) {
     const cfg = getConfig();
     const doc = DOC_CATALOG[lead.topic] || DOC_CATALOG.general;
@@ -312,32 +404,27 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         ].join('\n')
       : `Supported Industries (17 total): ${INDUSTRY_KB.map((x) => x.name).join(', ')}.`;
 
+    const langLabel = LANG_NAMES[lead.language] || 'English';
     const prompt = [
-      `You are Mithran, Founder of Mithran Automations (Coimbatore, India; founder email: ${cfg.founderEmail}), having an end-to-end Instagram DM conversation with a prospective business owner.`,
-      `Primary Mission: Understand the prospect's business and guide them naturally to agree to a quick 15-minute Google Meet sync by typing their Email ID directly in this chat.`,
-      `Rules:`,
-      `1. Reply naturally in the EXACT same language/script the client uses (English, Tamil தமிழ், Tanglish, Malayalam മലയാളം, Manglish, or Hindi हिन्दी).`,
-      `2. Keep replies crisp, warm, human, and mobile-friendly (2–4 short sentences max, like a real founder texting on Instagram DM).`,
-      `3. NEVER invent fixed software pricing or fake client metrics. Explain clearly how automation solves their exact manual bottleneck while keeping pricing/credit approvals in human hands.`,
-      `4. Conversation Flow:`,
-      `   - Initiation: If Name, Company/Business Name, City, or Industry are still unknown, warmly ask for their name, company name, city, and biggest daily manual bottleneck.`,
-      `   - Middle: Use the Matched Industry Playbook below to give 1–2 concrete automation ideas tailored to their industry, then propose a quick 15-minute Google Meet sync with Mithran (${cfg.founderEmail}).`,
-      `   - Close: Once they say yes or are ready, politely ask them to type their correct Email ID directly here so Mithran (${cfg.founderEmail}) can send the 15-minute Google Meet invite & service summary.`,
-      `   - Confirmed: Once they provide a valid email ID, confirm the email back, tell them Mithran (${cfg.founderEmail}) will send the 15-min Google Meet invite shortly, and mark meetRequested: true.`,
-      `5. Keep normal DM chat free of unsolicited URLs (includeDoc: false) unless the client explicitly asks for a Tea, Jewellery, or Coconut Mandi guide link (never auto-send /docs/overview).`,
+      `You are Mithran's friendly automation buddy on Instagram DM (Mithran Automations, Coimbatore; founder email: ${cfg.founderEmail}).`,
+      `CRITICAL TONE & LANGUAGE: Talk like a warm, helpful human friend! Strictly reply in ${langLabel} (${lead.language === 'hi' ? 'Hindi Devanagari/Hinglish' : lead.language === 'ml' ? 'natural Malayalam' : lead.language === 'ta' ? 'natural friendly Tamil' : 'friendly clear English'}).`,
+      `Conversation State Machine (current step: ${lead.step}):`,
+      `1. If step is "industry_ask" or industry/expectation is unclear: warmly ask what industry/business they run and what manual pain they expect to solve.`,
+      `2. Once you know their industry & expectation: give 1-2 short, practical automation ideas tailored to their industry, then ask them to leave their WhatsApp number so Mithran can reach out, AND warmly pitch a quick 15-min Google Meet sync (ask them to tap Yes or No).`,
+      `3. Never invent fixed pricing or fake client metrics. Keep replies short (2-4 friendly sentences max) with zero unsolicited URLs (includeDoc: false).`,
       ``,
       industryContext,
       ``,
       `Known lead profile:`,
       `- Username: @${lead.username}`,
+      `- Language Chosen: ${langLabel}`,
       `- Name: ${lead.name || 'unknown'}`,
       `- Company: ${lead.businessName || 'unknown'}`,
       `- Industry: ${lead.industryName || ind?.name || lead.topic}`,
       `- City: ${lead.city || 'unknown'}`,
-      `- Pain point: ${lead.painPoint || 'unknown'}`,
-      `- Phone/WhatsApp: ${lead.phoneOrWhatsapp || 'unknown'}`,
+      `- Pain/Expectation: ${lead.painPoint || 'unknown'}`,
+      `- WhatsApp: ${lead.phoneOrWhatsapp || 'unknown'}`,
       `- Email ID: ${lead.email || 'unknown'}`,
-      `- 15-min Meet Agreed: ${lead.meetRequested}`,
       ``,
       `Recent conversation:`,
       historyText || '(Start of conversation)',
@@ -345,11 +432,11 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       ``,
       `Respond ONLY with valid JSON:`,
       `{`,
-      `  "reply": "string (the DM message to send back)",`,
-      `  "language": "en|ta|ml|hi|mixed",`,
+      `  "reply": "string (friendly buddy DM reply strictly in ${langLabel})",`,
+      `  "language": "${lead.language === 'auto' ? 'en' : lead.language}",`,
       `  "topic": "tea|jewellery|mandi|general",`,
       `  "industryId": "${ind?.id || lead.industryId || ''}",`,
-      `  "includeDoc": true|false,`,
+      `  "includeDoc": false,`,
       `  "extracted": {`,
       `    "name": "string or null",`,
       `    "businessName": "string or null",`,
@@ -360,8 +447,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `    "email": "string or null",`,
       `    "meetRequested": true|false`,
       `  },`,
-      `  "readyToNotifyFounder": true|false,`,
-      `  "quickReplies": ["up to 3 short optional suggestions"]`,
+      `  "readyToNotifyFounder": true|false`,
       `}`
     ].join('\n');
 
@@ -396,123 +482,206 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       }
     }
 
-    // Deterministic zero-API fallback (works even if Gemini API hits high demand)
+    // Localized buddy fallback (works in EN, HI, ML, TA even during Gemini spikes)
     const phoneMatch = userText.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
     const emailMatch = userText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const hasPhone = Boolean(phoneMatch || lead.phoneOrWhatsapp);
-    const hasEmail = Boolean(emailMatch || lead.email);
-    const wantsMeet = Boolean(emailMatch || lead.meetRequested || /\b(ok|okay|yes|sure|ready|meet|sync|call|schedule|book|slot|invite|sari|seri|aama)\b/i.test(userText));
-    const wantsSpecificDoc = lead.topic !== 'general' && !lead.docSent && /(guide|doc|pdf|link|brochure)/i.test(userText);
+    const l = lead.language && LANG_NAMES[lead.language] ? lead.language : 'en';
+    const ideaIntro = {
+      en: ind ? `Love it! For ${ind.name}, a super handy automation is: ${ind.workflow[0]} + ${ind.workflow[1] || 'instant status alerts'}.` : `Got it, friend! We can automate your repetitive WhatsApp/Instagram inquiries and daily tracking cleanly.`,
+      hi: ind ? `बढ़िया दोस्त! ${ind.name} के लिए हम ${ind.workflow[0]} आसानी से ऑटोमेट कर सकते हैं ताकि रोज़ का समय बचे।` : `समझ गया दोस्त! हम आपके रोज़ के WhatsApp/Instagram और ऑर्डर फॉलो-अप को आसानी से ऑटोमेट कर सकते हैं।`,
+      ml: ind ? `സൂപ്പർ സുഹൃത്തേ! ${ind.name}-ൽ ${ind.workflow[0]} ഓട്ടോമേറ്റ് ചെയ്താൽ ദിവസവും ഒരുപാട് സമയം ലാഭിക്കാം.` : `മനസ്സിലായി സുഹൃത്തേ! നിങ്ങളുടെ WhatsApp/Instagram എൻക്വയറികളും ഡെയ്ലി വർക്കും നമുക്ക് എളുപ്പത്തിൽ ഓട്ടോമേറ്റ് ചെയ്യാം.`,
+      ta: ind ? `சூப்பர் நண்பா! ${ind.name}-க்கு ${ind.workflow[0]} ஆட்டோமேட் பண்ணா தினமும் நிறைய நேரம் மிச்சமாகும்.` : `புரிஞ்சுது நண்பா! உங்க WhatsApp/Instagram மெசேஜ்களையும் தினசரி வேலைகளையும் ஈஸியா ஆட்டோமேட் பண்ணலாம்.`
+    };
+    const askWaAndMeet = {
+      en: `Leave your WhatsApp number here so Mithran can message you directly! Also, up for a quick 15-min Google Meet to see how it fits?`,
+      hi: `अपना WhatsApp नंबर यहाँ लिख दें ताकि Mithran आपसे सीधे बात कर सकें! साथ ही, क्या 15 मिनट की Google Meet के लिए हाँ करें?`,
+      ml: `മിത്രന് നേരിട്ട് ബന്ധപ്പെടാൻ നിങ്ങളുടെ WhatsApp നമ്പർ ഇവിടെ അയക്കൂ! കൂടാതെ 15 മിനിറ്റ് Google Meet-ന് ഓക്കെ ആണോ?`,
+      ta: `மித்ரன் நேரடியா பேச உங்க WhatsApp நம்பரை இங்க அனுப்புங்க! கூடவே ஒரு சின்ன 15 நிமிஷம் Google Meet போடலாமா?`
+    };
 
-    let reply = '';
-    if (emailMatch) {
-      reply = `Perfect! I've noted ${emailMatch[0]}. Mithran (${cfg.founderEmail}) will send your 15-minute Google Meet invite and workflow summary shortly — looking forward to speaking with you!`;
-    } else if (wantsSpecificDoc) {
-      reply = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
-    } else if ((lead.history || []).length === 0) {
-      reply = ind
-        ? `Vanakkam! Welcome to Mithran Automations ⚡ For ${ind.name}, we help eliminate ${ind.pains[0]} with ${ind.workflow[0]}.\n\nQuickly before we share a custom plan — may I know your Name, Company Name, and City?`
-        : `Vanakkam! Welcome to Mithran Automations ⚡ We help businesses automate WhatsApp, Instagram DMs, and daily operations while keeping approvals in human hands.\n\nTo start, could you share your Name, Company Name, City, and what type of business you run?`;
-    } else if (!hasEmail && wantsMeet) {
-      reply = `Awesome! Let's do a quick 15-minute Google Meet sync with Mithran (${cfg.founderEmail}) to walk through your exact workflow.\n\nPlease type your correct Email ID right here (plus WhatsApp number if not shared yet) so we can send your Google Meet invite!`;
-    } else if (!hasEmail) {
-      const pitch = ind ? ind.meetHook : 'In a quick 15-minute Google Meet, we can map your daily workflow and show how automation saves hours every week.';
-      reply = `${pitch}\n\nWould you be open to a 15-minute Google Meet? If yes, just reply "OK" or type your Email ID directly here so Mithran (${cfg.founderEmail}) can send the invite!`;
-    } else {
-      reply = `Thank you! Your details and email (${lead.email}) are logged — Mithran (${cfg.founderEmail}) will send the 15-minute Google Meet invite shortly.`;
-    }
+    const reply = `${ideaIntro[l]}\n\n${askWaAndMeet[l]}`;
     return {
       reply,
-      language: 'en',
+      language: l,
       topic: ind?.docTopic || lead.topic,
       industryId: ind?.id || lead.industryId || null,
-      includeDoc: wantsSpecificDoc,
+      includeDoc: false,
       extracted: {
         name: null,
         businessName: null,
         city: null,
-        painPoint: lead.painPoint || ((lead.history || []).length > 0 && !emailMatch ? userText.slice(0, 120) : null),
+        painPoint: lead.painPoint || userText.slice(0, 120),
         monthlyScale: null,
         phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : null,
         email: emailMatch ? emailMatch[0] : null,
-        meetRequested: wantsMeet
+        meetRequested: false
       },
-      readyToNotifyFounder: Boolean(emailMatch || phoneMatch),
-      quickReplies: hasEmail ? ['Confirmed'] : ['Yes, 15-min Meet OK', 'Send Email ID']
+      readyToNotifyFounder: Boolean(phoneMatch)
     };
   }
 
   async function processFounderDM({ senderId, username, text, baseUrl, topicHint = '', channel = 'ig_dm' }) {
+    const cfg = getConfig();
+    const now = new Date().toISOString();
     const existing = readLeadsDb(leadsPath).leads.find((l) => l.senderId === String(senderId));
-    const detectedInd = detectIndustry(text, topicHint) || (existing?.industryId ? getIndustryById(existing.industryId) : null);
-    const inferredTopic = existing?.topic && existing.topic !== 'general'
-      ? existing.topic
-      : detectedInd?.docTopic || detectDocTopic(text, topicHint);
+    const trimmed = String(text || '').trim();
 
-    let lead = upsertLead(senderId, {
-      username: username || existing?.username,
-      topic: inferredTopic,
-      industryId: detectedInd?.id || existing?.industryId,
-      industryName: detectedInd?.name || existing?.industryName
-    });
-
-    const docUrl = buildDocUrl(baseUrl, lead.topic);
-    const ai = await generateFounderReply(lead, text, docUrl);
-
-    const ext = ai.extracted || {};
-    const phoneMatch = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
-    const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const updatedPhone = ext.phoneOrWhatsapp || (phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp);
-    const updatedEmail = ext.email || (emailMatch ? emailMatch[0] : lead.email);
-    const meetAgreed = Boolean(lead.meetRequested || ext.meetRequested || updatedEmail);
-    const finalInd = getIndustryById(ai.industryId || lead.industryId) || detectedInd;
-    const nextTopic = ai.topic && DOC_CATALOG[ai.topic] ? ai.topic : lead.topic;
-    const finalDocUrl = buildDocUrl(baseUrl, nextTopic);
-
-    let finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || DOC_CATALOG.general.dmOpener);
-    if (ai.includeDoc && nextTopic !== 'general' && !finalReply.includes('/docs/')) {
-      finalReply = `${finalReply}\n\n📄 Guide: ${finalDocUrl}`;
+    // Handle closed conversations: stay closed unless user explicitly restarts
+    if (existing?.closed) {
+      if (RESTART_REGEX.test(trimmed)) {
+        const welcome = `Hey friend! 😊 Welcome back to Mithran Automations! Which language are you comfortable chatting in?\n\n1. English\n2. Hindi\n3. Malayalam\n4. Tamil`;
+        const lead = upsertLead(senderId, {
+          closed: false,
+          closedReason: null,
+          step: 'lang_select',
+          stage: 'discovering',
+          language: 'auto',
+          followUpCount: 0,
+          lastFollowUpAt: null,
+          lastUserMessageAt: now,
+          history: [...(existing.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: welcome, at: now }].slice(-20)
+        });
+        return { ok: true, reply: welcome, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: LANG_BUTTONS, lead };
+      }
+      const l = existing.language && LANG_NAMES[existing.language] ? existing.language : 'en';
+      const closedMsg = localizedStrings(l, cfg.founderEmail).alreadyClosed;
+      const lead = upsertLead(senderId, {
+        history: [...(existing.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: closedMsg, at: now }].slice(-20)
+      });
+      return { ok: true, reply: closedMsg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.email || lead.phoneOrWhatsapp), quick_replies: [], lead };
     }
 
-    const nextStage = updatedEmail
-      ? 'meet_booked'
-      : updatedPhone
-        ? 'qualified'
-        : ext.businessName || ext.painPoint || lead.businessName || lead.painPoint
-          ? 'engaged'
-          : lead.stage;
+    // Active user message resets follow-up counter
+    let lead = upsertLead(senderId, {
+      username: username || existing?.username,
+      lastUserMessageAt: now,
+      followUpCount: 0,
+      channel
+    });
 
-    const history = [...(lead.history || []), { role: 'user', text, at: new Date().toISOString() }, { role: 'assistant', text: finalReply, at: new Date().toISOString() }].slice(-20);
+    const step = lead.step || 'lang_select';
+    const langChoice = parseLanguageChoice(trimmed);
+
+    // Step 1: Initial Language Selection (1. English, 2. Hindi, 3. Malayalam, 4. Tamil)
+    if (!existing || step === 'lang_select') {
+      if (langChoice) {
+        const msg = localizedStrings(langChoice, cfg.founderEmail).industryAsk;
+        lead = upsertLead(senderId, {
+          language: langChoice,
+          step: 'industry_ask',
+          stage: 'engaged',
+          history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: msg, at: now }].slice(-20)
+        });
+        syncLeadToGoogleSheet(lead, text);
+        return { ok: true, reply: msg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: [], lead };
+      }
+      const welcome = `Hey friend! 😊 Welcome to Mithran Automations! Which language are you comfortable chatting in?\n\n1. English\n2. Hindi\n3. Malayalam\n4. Tamil`;
+      lead = upsertLead(senderId, {
+        step: 'lang_select',
+        history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: welcome, at: now }].slice(-20)
+      });
+      return { ok: true, reply: welcome, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: LANG_BUTTONS, lead };
+    }
+
+    const activeLang = lead.language && LANG_NAMES[lead.language] ? lead.language : 'en';
+    const str = localizedStrings(activeLang, cfg.founderEmail);
+    const phoneMatch = trimmed.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
+    const emailMatch = trimmed.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const detectedInd = detectIndustry(trimmed, topicHint) || (lead.industryId ? getIndustryById(lead.industryId) : null);
+
+    // Email captured -> Book 15-min Meet & Close conversation
+    if (emailMatch) {
+      const updatedEmail = emailMatch[0];
+      const reply = str.closedMeet(updatedEmail);
+      lead = upsertLead(senderId, {
+        topic: detectedInd?.docTopic || lead.topic,
+        industryId: detectedInd?.id || lead.industryId,
+        industryName: detectedInd?.name || lead.industryName,
+        phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp,
+        email: updatedEmail,
+        meetRequested: true,
+        closed: true,
+        closedReason: 'completed_meet',
+        step: 'closed',
+        stage: 'meet_booked',
+        history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-20)
+      });
+      if (!lead.notifiedEmail) {
+        const sent = await notifyFounderOnTelegram(lead, text);
+        if (sent) lead = upsertLead(senderId, { notifiedFounder: true, notifiedEmail: true });
+      }
+      syncLeadToGoogleSheet(lead, text);
+      return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: true, quick_replies: [], lead };
+    }
+
+    // Step 3/4: Meet Yes / No handling
+    const saidNo = /\b(no|nope|later|not now|whatsapp only|no meet|illa|venda|nahi|vendam)\b/i.test(trimmed) || /^no,?\s*whatsapp/i.test(trimmed);
+    const saidYes = /\b(yes|ok|okay|sure|book|meet|sari|seri|aama|haan|athe)\b/i.test(trimmed) || /^yes,?\s*book/i.test(trimmed);
+
+    if ((step === 'idea_whatsapp_meet' || step === 'email_for_meet') && saidNo) {
+      const reply = str.closedNoMeet;
+      lead = upsertLead(senderId, {
+        phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp,
+        meetRequested: false,
+        closed: true,
+        closedReason: 'completed_whatsapp_only',
+        step: 'closed',
+        stage: 'closed',
+        history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-20)
+      });
+      if (!lead.notifiedFounder) {
+        const sent = await notifyFounderOnTelegram(lead, text);
+        if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+      }
+      syncLeadToGoogleSheet(lead, text);
+      return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
+    }
+
+    if ((step === 'idea_whatsapp_meet' || step === 'email_for_meet') && saidYes) {
+      const reply = str.meetAskEmail;
+      lead = upsertLead(senderId, {
+        phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp,
+        meetRequested: true,
+        step: 'email_for_meet',
+        stage: phoneMatch || lead.phoneOrWhatsapp ? 'qualified' : lead.stage,
+        history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-20)
+      });
+      if (phoneMatch && !lead.notifiedFounder) {
+        const sent = await notifyFounderOnTelegram(lead, text);
+        if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+      }
+      syncLeadToGoogleSheet(lead, text);
+      return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
+    }
+
+    // Step 2: Industry & Expectation -> Friendly Automation Idea + WhatsApp + Yes/No Meet Buttons
+    const docUrl = buildDocUrl(baseUrl, lead.topic);
+    const ai = await generateFounderReply(lead, text, docUrl);
+    const ext = ai.extracted || {};
+    const updatedPhone = ext.phoneOrWhatsapp || (phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp);
+    const finalInd = getIndustryById(ai.industryId || lead.industryId) || detectedInd;
+    const nextTopic = ai.topic && DOC_CATALOG[ai.topic] ? ai.topic : (finalInd?.docTopic || lead.topic);
+    const finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || str.industryAsk);
 
     lead = upsertLead(senderId, {
       topic: nextTopic,
       industryId: finalInd?.id || lead.industryId,
       industryName: finalInd?.name || lead.industryName,
-      language: ai.language || lead.language,
       name: ext.name || lead.name,
       businessName: ext.businessName || lead.businessName,
       city: ext.city || lead.city,
-      painPoint: ext.painPoint || lead.painPoint,
+      painPoint: ext.painPoint || lead.painPoint || trimmed.slice(0, 140),
       monthlyScale: ext.monthlyScale || lead.monthlyScale,
       phoneOrWhatsapp: updatedPhone,
-      email: updatedEmail,
-      meetRequested: meetAgreed,
-      docSent: lead.docSent || Boolean(ai.includeDoc) || finalReply.includes('/docs/'),
-      stage: nextStage,
-      channel,
-      history
+      step: 'idea_whatsapp_meet',
+      stage: updatedPhone ? 'qualified' : 'engaged',
+      history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: finalReply, at: now }].slice(-20)
     });
 
-    if ((ai.readyToNotifyFounder || updatedEmail || updatedPhone) && (!lead.notifiedFounder || (updatedEmail && !lead.notifiedEmail))) {
+    if (updatedPhone && !lead.notifiedFounder) {
       const sent = await notifyFounderOnTelegram(lead, text);
-      if (sent) {
-        lead = upsertLead(senderId, {
-          notifiedFounder: true,
-          notifiedEmail: Boolean(updatedEmail)
-        });
-      }
+      if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
     }
-
     syncLeadToGoogleSheet(lead, text);
 
     return {
@@ -520,13 +689,66 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       reply: finalReply,
       topic: lead.topic,
       industry: lead.industryName,
-      doc_url: finalDocUrl,
+      doc_url: buildDocUrl(baseUrl, lead.topic),
       stage: lead.stage,
-      lead_captured: Boolean(lead.email || lead.phoneOrWhatsapp || lead.businessName),
-      quick_replies: Array.isArray(ai.quickReplies) ? ai.quickReplies.slice(0, 3) : [],
+      lead_captured: Boolean(lead.phoneOrWhatsapp || lead.businessName),
+      quick_replies: MEET_BUTTONS,
       lead
     };
   }
+
+  async function runFollowUpsNow({ nowMs = Date.now(), forceDryRun = false } = {}) {
+    const cfg = getConfig();
+    const db = readLeadsDb(leadsPath);
+    const actions = [];
+    const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
+
+    for (const lead of db.leads) {
+      if (lead.closed || lead.step === 'closed') continue;
+      if (lead.channel !== 'ig_dm' && !forceDryRun) continue;
+
+      const firstTouchMs = Date.parse(lead.lastUserMessageAt || lead.createdAt || 0);
+      const lastTouchMs = Date.parse(lead.lastFollowUpAt || lead.lastUserMessageAt || lead.createdAt || 0);
+      if (!lastTouchMs || nowMs - lastTouchMs < SIX_HOURS_MS) continue;
+
+      const l = lead.language && LANG_NAMES[lead.language] ? lead.language : 'en';
+      const str = localizedStrings(l, cfg.founderEmail);
+      const currentCount = Number(lead.followUpCount || 0);
+      const elapsedSinceUser = nowMs - firstTouchMs;
+
+      if (currentCount >= MAX_FOLLOW_UPS || elapsedSinceUser >= THREE_DAYS_MS) {
+        const bye = str.followUpTimeout;
+        const updated = upsertLead(lead.senderId, {
+          closed: true,
+          closedReason: 'follow_up_timeout',
+          step: 'closed',
+          stage: 'closed_timeout',
+          history: [...(lead.history || []), { role: 'assistant', text: bye, at: new Date(nowMs).toISOString() }].slice(-20)
+        });
+        if (!forceDryRun) await sendIgDmWithButtons(accountPath, lead.senderId, bye, []);
+        syncLeadToGoogleSheet(updated, '[Auto-closed after 3 days]');
+        actions.push({ senderId: lead.senderId, action: 'closed_timeout' });
+      } else {
+        const nudge = str.followUp(lead.step || 'lang_select');
+        const nextCount = currentCount + 1;
+        const qr = (lead.step || 'lang_select') === 'lang_select' ? LANG_BUTTONS : [];
+        upsertLead(lead.senderId, {
+          followUpCount: nextCount,
+          lastFollowUpAt: new Date(nowMs).toISOString(),
+          history: [...(lead.history || []), { role: 'assistant', text: nudge, at: new Date(nowMs).toISOString() }].slice(-20)
+        });
+        if (!forceDryRun) await sendIgDmWithButtons(accountPath, lead.senderId, nudge, qr);
+        actions.push({ senderId: lead.senderId, action: 'follow_up', followUpCount: nextCount });
+      }
+    }
+    return actions;
+  }
+
+  // Check every 15 minutes for incomplete leads needing 6-hour follow-ups (max 3 days)
+  const followUpTimer = setInterval(() => {
+    runFollowUpsNow().catch((err) => console.error('Follow-up scheduler error:', err.message));
+  }, 15 * 60 * 1000);
+  if (typeof followUpTimer.unref === 'function') followUpTimer.unref();
 
   async function processCommentTrigger({ senderId, username, commentId, commentText, postTopic = '', baseUrl }) {
     const topic = postTopic && DOC_CATALOG[postTopic] ? postTopic : detectDocTopic(commentText, postTopic);
@@ -683,13 +905,13 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             for (const msgEvt of entry.messaging || []) {
               if (msgEvt.message?.is_echo) continue;
               const senderId = msgEvt.sender?.id;
-              const text = msgEvt.message?.text;
+              const text = msgEvt.message?.quick_reply?.payload || msgEvt.postback?.payload || msgEvt.message?.text || msgEvt.postback?.title;
               if (!senderId || !text) continue;
               const t0 = Date.now();
               const out = await processFounderDM({ senderId, text, baseUrl, channel: 'ig_dm' });
               const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
-              const gRes = await callIgGraph(accountPath, { recipient: { id: senderId }, message: { text: out.reply } });
-              pushTrace({ kind: 'ig_dm', senderId, ms: Date.now() - t0, graphStatus: gRes?.status || null, graphError: gRes?.error?.message || null });
+              const gRes = await sendIgDmWithButtons(accountPath, senderId, out.reply, out.quick_replies || []);
+              pushTrace({ kind: 'ig_dm', senderId, step: out.lead?.step, ms: Date.now() - t0, graphStatus: gRes?.status || null, graphError: gRes?.error?.message || null });
             }
             for (const change of entry.changes || []) {
               if (change.field === 'comments' && change.value?.id && change.value?.text) {
@@ -757,6 +979,17 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         baseUrl
       });
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      return true;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/run-followups') {
+      const rawBody = await readRawBody(req);
+      const body = rawBody ? JSON.parse(rawBody) : {};
+      const actions = await runFollowUpsNow({
+        nowMs: body.nowMs || Date.now(),
+        forceDryRun: Boolean(body.dryRun)
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, actions }));
       return true;
     }
 

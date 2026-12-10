@@ -23,6 +23,7 @@ function doPost(e) {
       'Monthly Scale',
       'WhatsApp / Phone',
       'Email ID',
+      'Preferred Date / Time',
       'Google Meet Requested',
       'Stage',
       'Channel',
@@ -47,7 +48,8 @@ function doPost(e) {
       data.monthlyScale || '',
       data.phoneOrWhatsapp || '',
       data.email || '',
-      data.meetRequested ? 'YES (15-min Sync)' : 'Pending',
+      data.preferredDateTime || '',
+      data.meetRequested ? 'YES (15-min Sync)' : 'WhatsApp Only',
       data.stage || '',
       data.channel || '',
       data.latestMessage || ''

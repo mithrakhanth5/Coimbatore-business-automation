@@ -22,5 +22,9 @@ services:
         sync: false
       - key: FOUNDER_WHATSAPP
         sync: false
+      - key: FOUNDER_EMAIL
+        sync: false
+      - key: GOOGLE_SHEET_WEBHOOK_URL
+        sync: false
       - key: PUBLIC_BASE_URL
         sync: false

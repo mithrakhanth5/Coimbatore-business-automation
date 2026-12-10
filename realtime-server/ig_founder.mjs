@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { INDUSTRY_KB, detectIndustry, getIndustryById } from './industry_kb.mjs';
 
 /**
  * Mithran Automations — Instagram Agentic AI Founder & Comment-to-Document System.
@@ -151,6 +152,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       igAccountId: (process.env.IG_ACCOUNT_ID || '').trim(),
       geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
       founderWhatsapp: (process.env.FOUNDER_WHATSAPP || '').trim(),
+      founderEmail: (process.env.FOUNDER_EMAIL || 's.mithrakhanth@gmail.com').trim(),
+      googleSheetWebhookUrl: (process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim(),
       founderTelegramChatId: (process.env.TELEGRAM_CHAT_ID || '').trim()
     };
   }
@@ -179,13 +182,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         businessName: null,
         city: null,
         topic: patch.topic || 'general',
+        industryId: patch.industryId || null,
+        industryName: patch.industryName || null,
         language: 'auto',
         painPoint: null,
         monthlyScale: null,
         phoneOrWhatsapp: null,
+        email: null,
+        meetRequested: false,
         docSent: false,
         stage: 'discovering',
         notifiedFounder: false,
+        notifiedEmail: false,
         createdAt: now,
         updatedAt: now,
         history: []
@@ -201,16 +209,52 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return lead;
   }
 
+  async function syncLeadToGoogleSheet(lead, latestMessage = '') {
+    const cfg = getConfig();
+    if (!cfg.googleSheetWebhookUrl) return false;
+    try {
+      const res = await fetch(cfg.googleSheetWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updatedAt: lead.updatedAt,
+          senderId: lead.senderId,
+          username: lead.username,
+          name: lead.name,
+          businessName: lead.businessName,
+          industryName: lead.industryName,
+          topic: lead.topic,
+          city: lead.city,
+          painPoint: lead.painPoint,
+          monthlyScale: lead.monthlyScale,
+          phoneOrWhatsapp: lead.phoneOrWhatsapp,
+          email: lead.email,
+          meetRequested: lead.meetRequested,
+          stage: lead.stage,
+          channel: lead.channel,
+          latestMessage: String(latestMessage || '').slice(0, 240)
+        }),
+        signal: AbortSignal.timeout(6000)
+      });
+      return res.ok;
+    } catch (err) {
+      console.error('Google Sheet sync error:', err.message);
+      return false;
+    }
+  }
+
   async function notifyFounderOnTelegram(lead, latestMessage) {
     const cfg = getConfig();
     if (!cfg.founderTelegramChatId) return false;
     const summary = [
       `🔥 *New Instagram Lead — Mithran Automations*`,
       `• *Client:* ${lead.name || lead.username} (@${lead.username})`,
-      `• *Business:* ${lead.businessName || 'Pending'} (${lead.city || 'City TBD'})`,
-      `• *Vertical:* ${(DOC_CATALOG[lead.topic] || DOC_CATALOG.general).title}`,
+      `• *Company:* ${lead.businessName || 'Pending'} (${lead.city || 'City TBD'})`,
+      `• *Industry:* ${lead.industryName || (DOC_CATALOG[lead.topic] || DOC_CATALOG.general).title}`,
       `• *Pain Point:* ${lead.painPoint || 'Exploring workflow'}`,
-      `• *WhatsApp / Phone:* ${lead.phoneOrWhatsapp || 'Not shared yet'}`,
+      `• *WhatsApp / Phone:* ${lead.phoneOrWhatsapp || 'Pending'}`,
+      `• *Email ID (Google Meet):* ${lead.email || 'Pending'}`,
+      `• *15-min Sync:* ${lead.meetRequested ? `READY (Invite from ${cfg.founderEmail})` : 'In progress'}`,
       `• *Stage:* ${lead.stage}`,
       `• *Latest DM:* "${String(latestMessage).slice(0, 180)}"`
     ].join('\n');
@@ -252,30 +296,48 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   async function generateFounderReply(lead, userText, docUrl) {
     const cfg = getConfig();
     const doc = DOC_CATALOG[lead.topic] || DOC_CATALOG.general;
+    const ind = getIndustryById(lead.industryId) || detectIndustry(userText, lead.industryName || '');
     const historyText = (lead.history || [])
       .slice(-8)
       .map((m) => `${m.role === 'user' ? 'Client' : 'Mithran (Founder)'}: ${m.text}`)
       .join('\n');
 
+    const industryContext = ind
+      ? [
+          `Matched Industry Playbook: ${ind.name} (${ind.scale})`,
+          `- Common Pains: ${ind.pains.join('; ')}`,
+          `- End-to-End Workflows: ${ind.workflow.join(' -> ')}`,
+          `- Smart Discovery Questions: ${ind.questions.join(' | ')}`,
+          `- 15-min Google Meet Pitch: ${ind.meetHook}`
+        ].join('\n')
+      : `Supported Industries (17 total): ${INDUSTRY_KB.map((x) => x.name).join(', ')}.`;
+
     const prompt = [
-      `You are Mithran, Founder of Mithran Automations (Coimbatore, India), having an end-to-end Instagram DM conversation with a prospective business owner.`,
+      `You are Mithran, Founder of Mithran Automations (Coimbatore, India; founder email: ${cfg.founderEmail}), having an end-to-end Instagram DM conversation with a prospective business owner.`,
+      `Primary Mission: Understand the prospect's business and guide them naturally to agree to a quick 15-minute Google Meet sync by typing their Email ID directly in this chat.`,
       `Rules:`,
       `1. Reply naturally in the EXACT same language/script the client uses (English, Tamil தமிழ், Tanglish, Malayalam മലയാളം, Manglish, or Hindi हिन्दी).`,
-      `2. Keep replies crisp, human, warm, and mobile-friendly (2–4 short sentences max, like a real founder texting on Instagram DM).`,
-      `3. NEVER invent fixed software pricing or fake client metrics. Offer a free 48-hour operational gap audit or consultation call.`,
-      `4. Keep normal DM chat natural without dropping web links unless the client specifically asks for a guide or mentions Tea, Jewellery, or Coconut Mandi (never auto-send the generic /docs/overview link in DM greetings). When relevant for Tea/Jewellery/Mandi, you may reference: "${doc.title}" -> ${docUrl}.`,
-      cfg.founderWhatsapp ? `5. Direct WhatsApp handoff option if client is ready to talk: ${cfg.founderWhatsapp}.` : `5. Ask for their WhatsApp number and business name + city when they want a custom walkthrough or gap audit.`,
-      `6. Guide end-to-end conversation cleanly: understand their pain point -> share relevant doc/audit fit -> qualify business scale -> capture name, business name, city, and WhatsApp/phone -> confirm founder follow-up.`,
+      `2. Keep replies crisp, warm, human, and mobile-friendly (2–4 short sentences max, like a real founder texting on Instagram DM).`,
+      `3. NEVER invent fixed software pricing or fake client metrics. Explain clearly how automation solves their exact manual bottleneck while keeping pricing/credit approvals in human hands.`,
+      `4. Conversation Flow:`,
+      `   - Initiation: If Name, Company/Business Name, City, or Industry are still unknown, warmly ask for their name, company name, city, and biggest daily manual bottleneck.`,
+      `   - Middle: Use the Matched Industry Playbook below to give 1–2 concrete automation ideas tailored to their industry, then propose a quick 15-minute Google Meet sync with Mithran (${cfg.founderEmail}).`,
+      `   - Close: Once they say yes or are ready, politely ask them to type their correct Email ID directly here so Mithran (${cfg.founderEmail}) can send the 15-minute Google Meet invite & service summary.`,
+      `   - Confirmed: Once they provide a valid email ID, confirm the email back, tell them Mithran (${cfg.founderEmail}) will send the 15-min Google Meet invite shortly, and mark meetRequested: true.`,
+      `5. Keep normal DM chat free of unsolicited URLs (includeDoc: false) unless the client explicitly asks for a Tea, Jewellery, or Coconut Mandi guide link (never auto-send /docs/overview).`,
+      ``,
+      industryContext,
       ``,
       `Known lead profile:`,
       `- Username: @${lead.username}`,
       `- Name: ${lead.name || 'unknown'}`,
-      `- Business: ${lead.businessName || 'unknown'}`,
+      `- Company: ${lead.businessName || 'unknown'}`,
+      `- Industry: ${lead.industryName || ind?.name || lead.topic}`,
       `- City: ${lead.city || 'unknown'}`,
-      `- Topic: ${lead.topic}`,
       `- Pain point: ${lead.painPoint || 'unknown'}`,
       `- Phone/WhatsApp: ${lead.phoneOrWhatsapp || 'unknown'}`,
-      `- Doc already sent: ${lead.docSent}`,
+      `- Email ID: ${lead.email || 'unknown'}`,
+      `- 15-min Meet Agreed: ${lead.meetRequested}`,
       ``,
       `Recent conversation:`,
       historyText || '(Start of conversation)',
@@ -286,6 +348,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `  "reply": "string (the DM message to send back)",`,
       `  "language": "en|ta|ml|hi|mixed",`,
       `  "topic": "tea|jewellery|mandi|general",`,
+      `  "industryId": "${ind?.id || lead.industryId || ''}",`,
       `  "includeDoc": true|false,`,
       `  "extracted": {`,
       `    "name": "string or null",`,
@@ -293,10 +356,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `    "city": "string or null",`,
       `    "painPoint": "string or null",`,
       `    "monthlyScale": "string or null",`,
-      `    "phoneOrWhatsapp": "string or null"`,
+      `    "phoneOrWhatsapp": "string or null",`,
+      `    "email": "string or null",`,
+      `    "meetRequested": true|false`,
       `  },`,
       `  "readyToNotifyFounder": true|false,`,
-      `  "quickReplies": ["up to 3 short optional button suggestions"]`,
+      `  "quickReplies": ["up to 3 short optional suggestions"]`,
       `}`
     ].join('\n');
 
@@ -331,47 +396,64 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       }
     }
 
-    // Deterministic zero-API fallback (works even if GEMINI_API_KEY hits rate limit)
+    // Deterministic zero-API fallback (works even if Gemini API hits high demand)
     const phoneMatch = userText.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
+    const emailMatch = userText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
     const hasPhone = Boolean(phoneMatch || lead.phoneOrWhatsapp);
-    const wantsSpecificDoc = lead.topic !== 'general' && !lead.docSent && /(guide|doc|pdf|link|brochure|details|tea|chai|estate|jewel|gold|sparkle|coco|mandi|copra)/i.test(userText);
+    const hasEmail = Boolean(emailMatch || lead.email);
+    const wantsMeet = Boolean(emailMatch || lead.meetRequested || /\b(ok|okay|yes|sure|ready|meet|sync|call|schedule|book|slot|invite|sari|seri|aama)\b/i.test(userText));
+    const wantsSpecificDoc = lead.topic !== 'general' && !lead.docSent && /(guide|doc|pdf|link|brochure)/i.test(userText);
+
     let reply = '';
-    if (wantsSpecificDoc) {
+    if (emailMatch) {
+      reply = `Perfect! I've noted ${emailMatch[0]}. Mithran (${cfg.founderEmail}) will send your 15-minute Google Meet invite and workflow summary shortly — looking forward to speaking with you!`;
+    } else if (wantsSpecificDoc) {
       reply = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
     } else if ((lead.history || []).length === 0) {
-      reply = `Vanakkam! Welcome to Mithran Automations ⚡\n\nWhat type of business do you run (Tea estate, Jewellery showroom, Wholesale/Mandi, or another industry), and which daily manual task takes the most time right now?`;
-    } else if (!hasPhone) {
-      reply = `Got it — we automate ${doc.title.toLowerCase()} workflows with human approvals built in. If you'd like a free 48-hour gap audit or demo, share your Business Name, City, and WhatsApp number right here!`;
+      reply = ind
+        ? `Vanakkam! Welcome to Mithran Automations ⚡ For ${ind.name}, we help eliminate ${ind.pains[0]} with ${ind.workflow[0]}.\n\nQuickly before we share a custom plan — may I know your Name, Company Name, and City?`
+        : `Vanakkam! Welcome to Mithran Automations ⚡ We help businesses automate WhatsApp, Instagram DMs, and daily operations while keeping approvals in human hands.\n\nTo start, could you share your Name, Company Name, City, and what type of business you run?`;
+    } else if (!hasEmail && wantsMeet) {
+      reply = `Awesome! Let's do a quick 15-minute Google Meet sync with Mithran (${cfg.founderEmail}) to walk through your exact workflow.\n\nPlease type your correct Email ID right here (plus WhatsApp number if not shared yet) so we can send your Google Meet invite!`;
+    } else if (!hasEmail) {
+      const pitch = ind ? ind.meetHook : 'In a quick 15-minute Google Meet, we can map your daily workflow and show how automation saves hours every week.';
+      reply = `${pitch}\n\nWould you be open to a 15-minute Google Meet? If yes, just reply "OK" or type your Email ID directly here so Mithran (${cfg.founderEmail}) can send the invite!`;
     } else {
-      reply = `Thank you! I've noted your details and alerted Mithran directly. You'll receive a personalized workflow plan on WhatsApp shortly.`;
+      reply = `Thank you! Your details and email (${lead.email}) are logged — Mithran (${cfg.founderEmail}) will send the 15-minute Google Meet invite shortly.`;
     }
     return {
       reply,
       language: 'en',
-      topic: lead.topic,
+      topic: ind?.docTopic || lead.topic,
+      industryId: ind?.id || lead.industryId || null,
       includeDoc: wantsSpecificDoc,
       extracted: {
         name: null,
         businessName: null,
         city: null,
-        painPoint: lead.painPoint || (lead.docSent ? userText.slice(0, 120) : null),
+        painPoint: lead.painPoint || ((lead.history || []).length > 0 && !emailMatch ? userText.slice(0, 120) : null),
         monthlyScale: null,
-        phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : null
+        phoneOrWhatsapp: phoneMatch ? phoneMatch[0] : null,
+        email: emailMatch ? emailMatch[0] : null,
+        meetRequested: wantsMeet
       },
-      readyToNotifyFounder: Boolean(phoneMatch),
-      quickReplies: hasPhone ? ['Send Sample Case'] : ['Book Free Audit', 'Share WhatsApp']
+      readyToNotifyFounder: Boolean(emailMatch || phoneMatch),
+      quickReplies: hasEmail ? ['Confirmed'] : ['Yes, 15-min Meet OK', 'Send Email ID']
     };
   }
 
   async function processFounderDM({ senderId, username, text, baseUrl, topicHint = '', channel = 'ig_dm' }) {
     const existing = readLeadsDb(leadsPath).leads.find((l) => l.senderId === String(senderId));
+    const detectedInd = detectIndustry(text, topicHint) || (existing?.industryId ? getIndustryById(existing.industryId) : null);
     const inferredTopic = existing?.topic && existing.topic !== 'general'
       ? existing.topic
-      : detectDocTopic(text, topicHint);
+      : detectedInd?.docTopic || detectDocTopic(text, topicHint);
 
     let lead = upsertLead(senderId, {
       username: username || existing?.username,
-      topic: inferredTopic
+      topic: inferredTopic,
+      industryId: detectedInd?.id || existing?.industryId,
+      industryName: detectedInd?.name || existing?.industryName
     });
 
     const docUrl = buildDocUrl(baseUrl, lead.topic);
@@ -379,25 +461,33 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
     const ext = ai.extracted || {};
     const phoneMatch = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
+    const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
     const updatedPhone = ext.phoneOrWhatsapp || (phoneMatch ? phoneMatch[0] : lead.phoneOrWhatsapp);
+    const updatedEmail = ext.email || (emailMatch ? emailMatch[0] : lead.email);
+    const meetAgreed = Boolean(lead.meetRequested || ext.meetRequested || updatedEmail);
+    const finalInd = getIndustryById(ai.industryId || lead.industryId) || detectedInd;
     const nextTopic = ai.topic && DOC_CATALOG[ai.topic] ? ai.topic : lead.topic;
     const finalDocUrl = buildDocUrl(baseUrl, nextTopic);
 
-    let finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || doc.dmOpener);
+    let finalReply = typeof ai.reply === 'string' ? ai.reply : String(ai.reply || DOC_CATALOG.general.dmOpener);
     if (ai.includeDoc && nextTopic !== 'general' && !finalReply.includes('/docs/')) {
       finalReply = `${finalReply}\n\n📄 Guide: ${finalDocUrl}`;
     }
 
-    const nextStage = updatedPhone
-      ? 'qualified'
-      : ext.businessName || ext.painPoint || lead.businessName || lead.painPoint
-        ? 'engaged'
-        : lead.stage;
+    const nextStage = updatedEmail
+      ? 'meet_booked'
+      : updatedPhone
+        ? 'qualified'
+        : ext.businessName || ext.painPoint || lead.businessName || lead.painPoint
+          ? 'engaged'
+          : lead.stage;
 
     const history = [...(lead.history || []), { role: 'user', text, at: new Date().toISOString() }, { role: 'assistant', text: finalReply, at: new Date().toISOString() }].slice(-20);
 
     lead = upsertLead(senderId, {
       topic: nextTopic,
+      industryId: finalInd?.id || lead.industryId,
+      industryName: finalInd?.name || lead.industryName,
       language: ai.language || lead.language,
       name: ext.name || lead.name,
       businessName: ext.businessName || lead.businessName,
@@ -405,24 +495,34 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       painPoint: ext.painPoint || lead.painPoint,
       monthlyScale: ext.monthlyScale || lead.monthlyScale,
       phoneOrWhatsapp: updatedPhone,
+      email: updatedEmail,
+      meetRequested: meetAgreed,
       docSent: lead.docSent || Boolean(ai.includeDoc) || finalReply.includes('/docs/'),
       stage: nextStage,
       channel,
       history
     });
 
-    if ((ai.readyToNotifyFounder || updatedPhone) && !lead.notifiedFounder) {
+    if ((ai.readyToNotifyFounder || updatedEmail || updatedPhone) && (!lead.notifiedFounder || (updatedEmail && !lead.notifiedEmail))) {
       const sent = await notifyFounderOnTelegram(lead, text);
-      if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+      if (sent) {
+        lead = upsertLead(senderId, {
+          notifiedFounder: true,
+          notifiedEmail: Boolean(updatedEmail)
+        });
+      }
     }
+
+    syncLeadToGoogleSheet(lead, text);
 
     return {
       ok: true,
       reply: finalReply,
       topic: lead.topic,
+      industry: lead.industryName,
       doc_url: finalDocUrl,
       stage: lead.stage,
-      lead_captured: Boolean(lead.phoneOrWhatsapp || lead.businessName),
+      lead_captured: Boolean(lead.email || lead.phoneOrWhatsapp || lead.businessName),
       quick_replies: Array.isArray(ai.quickReplies) ? ai.quickReplies.slice(0, 3) : [],
       lead
     };
@@ -660,6 +760,23 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       return true;
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/ig-leads.csv') {
+      const db = readLeadsDb(leadsPath);
+      const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const headers = ['Updated At', 'Sender ID', 'IG Username', 'Name', 'Company', 'Industry', 'City', 'Pain Point', 'Scale', 'WhatsApp', 'Email ID', 'Google Meet', 'Stage', 'Channel'];
+      const rows = (db.leads || []).map((l) => [
+        l.updatedAt, l.senderId, l.username ? '@' + l.username : '', l.name, l.businessName,
+        l.industryName || l.topic, l.city, l.painPoint, l.monthlyScale, l.phoneOrWhatsapp,
+        l.email, l.meetRequested ? 'YES' : 'Pending', l.stage, l.channel
+      ].map(csvEsc).join(','));
+      const csv = [headers.map(csvEsc).join(','), ...rows].join('\n');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="mithran_ig_leads.csv"'
+      }).end(csv);
+      return true;
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/ig-leads') {
       const db = readLeadsDb(leadsPath);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(
@@ -670,7 +787,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             metaDirectReady: Boolean(cfg.igAccessToken && cfg.igAccountId),
             metaSignatureEnforced: Boolean(cfg.igAppSecret),
             geminiReady: Boolean(cfg.geminiApiKey),
-            telegramReady: Boolean(cfg.founderTelegramChatId)
+            telegramReady: Boolean(cfg.founderTelegramChatId),
+            googleSheetReady: Boolean(cfg.googleSheetWebhookUrl)
           }
         })
       );

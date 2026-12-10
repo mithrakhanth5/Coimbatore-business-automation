@@ -272,6 +272,7 @@
     .stage.comment_dm_sent { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
     .stage.engaged { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
     .stage.qualified { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+    .stage.meet_booked { background: rgba(245, 196, 81, 0.24); color: #fde68a; border: 1px solid rgba(245, 196, 81, 0.5); }
 
     .code-line {
       display: flex;
@@ -405,6 +406,8 @@
           <span class="lead-kv">Business: <strong id="stripBiz">—</strong></span>
           <span class="lead-kv">City: <strong id="stripCity">—</strong></span>
           <span class="lead-kv">WhatsApp: <strong id="stripPhone">—</strong></span>
+          <span class="lead-kv">Email: <strong id="stripEmail">—</strong></span>
+          <span class="lead-kv">Meet: <strong id="stripMeet">No</strong></span>
           <span class="lead-kv">Doc Sent: <strong id="stripDoc">No</strong></span>
         </div>
 
@@ -431,16 +434,19 @@
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">3. Live Captured Instagram Leads CRM</h2>
-          <span class="card-hint" id="leadCountHint">0 leads</span>
+          <div class="row" style="gap:8px;align-items:center;">
+            <span class="card-hint" id="leadCountHint">0 leads</span>
+            <a href="/api/ig-leads.csv" class="doc-pill" style="padding:4px 10px;font-size:11px;">⬇ Export CSV (Google Sheets)</a>
+          </div>
         </div>
         <div style="overflow-x: auto; max-height: 360px; overflow-y: auto;">
           <table>
             <thead>
               <tr>
                 <th>Prospect</th>
-                <th>Topic</th>
-                <th>Business / City</th>
-                <th>WhatsApp</th>
+                <th>Industry / Topic</th>
+                <th>Company / City</th>
+                <th>Contact (WA / Email)</th>
                 <th>Stage</th>
                 <th>Alert</th>
               </tr>
@@ -507,6 +513,7 @@
         { label: cfg.metaSignatureEnforced ? 'HMAC Sig: Enforced' : 'HMAC Sig: Optional', ok: cfg.metaSignatureEnforced },
         { label: cfg.geminiReady ? 'Gemini AI: Active' : 'Gemini AI: Fallback Mode', ok: cfg.geminiReady },
         { label: cfg.telegramReady ? 'Telegram Alerts: On' : 'Telegram Alerts: Off', ok: cfg.telegramReady },
+        { label: cfg.googleSheetReady ? 'Google Sheet Sync: Live' : 'Google Sheet: CSV / Add URL', ok: cfg.googleSheetReady },
         { label: 'Hosting Cost: $0/mo', ok: true }
       ];
       box.innerHTML = items.map(i =>
@@ -521,6 +528,8 @@
       document.getElementById('stripBiz').textContent = lead?.businessName || '—';
       document.getElementById('stripCity').textContent = lead?.city || '—';
       document.getElementById('stripPhone').textContent = lead?.phoneOrWhatsapp || '—';
+      document.getElementById('stripEmail').textContent = lead?.email || '—';
+      document.getElementById('stripMeet').textContent = lead?.meetRequested ? '15-min OK' : 'No';
       document.getElementById('stripDoc').textContent = lead?.docSent ? 'Yes' : 'No';
 
       if (!lead || !Array.isArray(lead.history) || lead.history.length === 0) {
@@ -545,12 +554,13 @@
       }
       tbody.innerHTML = allLeads.map(l => {
         const bizCity = [l.businessName, l.city].filter(Boolean).join(' · ') || '—';
+        const contact = [l.phoneOrWhatsapp, l.email].filter(Boolean).join(' · ') || '—';
         const alertText = l.notifiedFounder ? '✅ Sent' : '—';
         return `<tr class="lead-row" data-sender="${esc(l.senderId)}">
-          <td><strong>@${esc(l.username || l.senderId)}</strong><br><span style="color:var(--muted);font-size:11px;">${esc(l.channel || 'ig')} · ${esc(l.language || 'en')}</span></td>
-          <td><code>${esc(l.topic || 'general')}</code></td>
+          <td><strong>@${esc(l.username || l.senderId)}</strong><br><span style="color:var(--muted);font-size:11px;">${esc(l.name || l.channel || 'ig')} · ${esc(l.language || 'en')}</span></td>
+          <td><code>${esc(l.industryName || l.topic || 'general')}</code></td>
           <td>${esc(bizCity)}</td>
-          <td>${esc(l.phoneOrWhatsapp || '—')}</td>
+          <td>${esc(contact)}</td>
           <td><span class="stage ${esc(l.stage)}">${esc(l.stage || 'new')}</span></td>
           <td>${alertText}</td>
         </tr>`;

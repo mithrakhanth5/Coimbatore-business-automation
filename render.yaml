@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: rengas-coimbatore-bot
+    name: mithran-automation
     runtime: node
     plan: free
     buildCommand: "echo Zero-dependency Node 22 app"

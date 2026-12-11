@@ -596,17 +596,24 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const ourWaDisplay = formatFounderWhatsappDisplay(cfg.founderWhatsapp);
     const ourWaLink = `https://wa.me/${cfg.founderWhatsapp.replace(/[^0-9]/g, '')}`;
 
-    // Broad 1-word "Automation" ask without specific industry yet
-    if (/^(?:automation|automate|ai automation|business automation|workflow automation)[!. ]*$/i.test(userText.trim()) && !lead.industryName) {
+    // Broad "Automation" or "What can you do / automate?" ask without specific industry yet
+    if (/^(?:automation|automate|ai automation|business automation|workflow automation|what can you (?:do|automate)|your services|services|help me automate)[?!. ]*$/i.test(userText.trim()) && !lead.industryName) {
       return {
-        reply: `We specialize in AI & Business Process Automation! 😊\n\nTell me what kind of business or industry you run, and which repetitive task slows your team down (like Instagram/WhatsApp replies, order entry, inventory, or daily reporting) — I'll suggest 4–5 tailored automation ideas right away.`,
+        reply: [
+          `We specialize in **AI & Business Process Automation**! Here are the main areas we help businesses automate:`,
+          `• **Instagram & WhatsApp AI:** Instant 24/7 multilingual replies, lead qualification & follow-ups.`,
+          `• **Orders, Inventory & Operations:** Turning messy WhatsApp/Excel/paper tracking into structured workflows & alerts.`,
+          `• **CRM, n8n & API Integrations:** Connecting sheets, forms, billing & Telegram/WhatsApp daily owner reports.`,
+          ``,
+          `What kind of business or industry do you run, and which manual task takes the most time right now?`
+        ].join('\n'),
         language: detectedLang,
         stage: 'REQUIREMENT_DISCOVERY',
         industryId: null,
         industryName: null,
         suggestedSolutions: [],
         askedForWhatsapp: false,
-        tamilSummary: buildTamilOwnerSummary({ ...lead, painPoint: 'Interested in business automation' }),
+        tamilSummary: buildTamilOwnerSummary({ ...lead, painPoint: 'Asked about Mithran Automation capabilities' }),
         extracted: {}
       };
     }
@@ -713,8 +720,39 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       };
     }
 
-    // Industry inquiry -> Give 4-5 practical automation solutions + storytelling + 1 discovery question!
+    // Industry inquiry -> Give 4-5 practical automation solutions on first mention, or deep Turn-2+ follow-up if already discussed!
     if (matchedInd) {
+      const alreadySharedIndustry = lead.industryId === matchedInd.id && (lead.suggestedSolutions || []).length > 0;
+      if (alreadySharedIndustry) {
+        const isManualOrExcel = /(manual|excel|sheet|paper|notebook|register|whatsapp|hand|diary)/i.test(userText);
+        const isErpOrBilling = /(tally|zoho|erp|billing|software|pos|sap|portal)/i.test(userText);
+        const canInvite = !lead.phoneOrWhatsapp && !lead.whatsappRefused && !lead.whatsappRequested;
+        let reply = '';
+        if (isManualOrExcel) {
+          reply = `Got it — moving from manual/Excel tracking into automation is actually the fastest win for **${matchedInd.name}**.\n\nWe can keep your team's daily habit super simple (2-tap mobile/WhatsApp updates) while automatically syncing everything into a live Google Sheet/dashboard and sending you an end-of-day summary.\n\nWhich part hurts most right now: incoming orders, stock/batch tracking, or customer follow-ups?`;
+        } else if (isErpOrBilling) {
+          reply = `That helps! With **${matchedInd.name}** using existing billing/ERP tools, we inspect whether your software supports APIs, webhooks, or scheduled CSV exports before designing a bridge — keeping pricing and final approvals with your team.\n\nIs your current billing software cloud-based or offline on a desktop?`;
+        } else if (canInvite) {
+          reply = `That makes a lot of sense for **${matchedInd.name}**. Based on what you've shared, we can map out a practical workflow around your daily bottlenecks without disrupting your team.\n\nIf you'd like Mithran to review your exact setup and suggest a clear implementation plan, feel free to share your WhatsApp number — or we can keep exploring specific workflows right here!`;
+        } else {
+          reply = `Understood! For **${matchedInd.name}**, which of those workflows (intake, tracking, alerts, or daily reporting) would save your team the most hours right now?`;
+        }
+        return {
+          reply,
+          language: detectedLang,
+          stage: canInvite && !isManualOrExcel && !isErpOrBilling ? 'CONTACT_INVITATION' : 'CUSTOMER_ENGAGED',
+          industryId: matchedInd.id,
+          industryName: matchedInd.name,
+          suggestedSolutions: lead.suggestedSolutions,
+          askedForWhatsapp: Boolean(canInvite && !isManualOrExcel && !isErpOrBilling),
+          tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: matchedInd.name, existingSoftware: isManualOrExcel ? 'Manual / Excel' : isErpOrBilling ? userText.slice(0, 80) : lead.existingSoftware, painPoint: userText.slice(0, 120) }),
+          extracted: {
+            existingSoftware: isManualOrExcel ? 'Manual / Excel' : isErpOrBilling ? userText.slice(0, 60) : null,
+            painPoint: userText.slice(0, 140)
+          }
+        };
+      }
+
       const sols = matchedInd.solutions.slice(0, 4);
       const reply = [
         `That's great! There are several practical ways automation can streamline **${matchedInd.name}** operations:`,
@@ -863,7 +901,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     ].join('\n');
 
     if (cfg.geminiApiKey) {
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
       for (const model of models) {
         try {
           const res = await fetch(
@@ -983,8 +1021,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         stage: existing?.industryName ? existing.stage : 'NEW_CUSTOMER',
         history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-24)
       });
+      const starterChips = langChoice === 'en' ? ['IG & WhatsApp Auto', 'Factory / Business', 'Retail / Services'] : [];
       syncLeadToGoogleSheet(lead, text);
-      return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
+      return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: starterChips, lead };
     }
 
     // First-time pure "Hi" / "Hello" greeting -> MANDATORY English-first welcome + 4 language options

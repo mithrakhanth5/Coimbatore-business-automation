@@ -219,7 +219,7 @@ export const INDUSTRY_KB = [
     docTopic: 'general',
     scale: 'Advisory, Accounting & NBFC/Chits',
     name: 'Finance, Accounting, Tax & Chit/Loan Services',
-    keywords: /(finance|loan|tax|gst|audit|ca|chartered|accounting|insurance|investment|chit|nbfc|emi|பணம்|ധനകാര്യ|फाइनेंस|लोन|टैक्स)/i,
+    keywords: /(finance|loan|\btax\b|\bgst\b|audit|\bca\b|chartered|accounting|insurance|investment|\bchit\b|nbfc|\bemi\b|பணம்|ധനകാര്യ|फाइनेंस|लोन|टैक्स)/i,
     operations: 'Client inquiry intake, KYC/document checklist collection, GST/ITR deadline reminders, EMI/chit due nudges, and portfolio/compliance status.',
     problems: ['Chasing 100+ clients every month for GST bills and bank statements', 'Repetitive eligibility & document-list calls', 'Missed renewal/EMI reminders', 'Scattered client documents across WhatsApp chats'],
     solutions: [

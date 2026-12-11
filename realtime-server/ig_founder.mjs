@@ -371,6 +371,19 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     }
   }
 
+  function buildWaLaunchUrl(lead) {
+    const raw = String(lead.phoneOrWhatsapp || '').replace(/[^0-9]/g, '');
+    if (raw.length < 10) return null;
+    const waDigits = raw.length === 10 && /^[6-9]/.test(raw) ? `91${raw}` : raw;
+    const who = lead.name ? ` ${lead.name}` : '';
+    const biz = lead.industryName || 'business';
+    const prefill = `Vanakkam${who}! This is Mithran from Mithran Automation. Thanks for reaching out on Instagram about automating your ${biz}. Let's connect!`;
+    return {
+      waDigits,
+      waUrl: `https://wa.me/${waDigits}?text=${encodeURIComponent(prefill)}`
+    };
+  }
+
   async function notifyFounderOnTelegram(lead, latestMessage, reason = 'NEW LEAD') {
     const cfg = getConfig();
     if (!cfg.founderTelegramChatId) return false;
@@ -378,6 +391,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       ? lead.suggestedSolutions.map((s, i) => `${i + 1}. ${s}`).join('\n')
       : '1. Workflow Automation Consultation';
     const tamilSum = buildTamilOwnerSummary(lead);
+    const waLaunch = buildWaLaunchUrl(lead);
     const summary = [
       `*${reason} — MITHRAN AUTOMATION*`,
       ``,
@@ -392,7 +406,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `*Suggested Solutions:*`,
       sols,
       ``,
-      `*WhatsApp:* ${lead.phoneOrWhatsapp || 'Not shared'}`,
+      `*WhatsApp:* ${lead.phoneOrWhatsapp || 'Not shared'}${waLaunch ? ` (https://wa.me/${waLaunch.waDigits})` : ''}`,
       lead.email ? `*Email (Google Meet):* ${lead.email} (${lead.preferredDateTime || 'Flexible'})` : null,
       ``,
       `*Tamil Summary:*`,
@@ -403,11 +417,17 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     ].filter(Boolean).join('\n');
 
     try {
-      await tgCall('sendMessage', {
+      const payload = {
         chat_id: cfg.founderTelegramChatId,
         text: summary,
         parse_mode: 'Markdown'
-      });
+      };
+      if (waLaunch) {
+        payload.reply_markup = {
+          inline_keyboard: [[{ text: '💬 Chat on WhatsApp Now', url: waLaunch.waUrl }]]
+        };
+      }
+      await tgCall('sendMessage', payload);
       return true;
     } catch (err) {
       console.error('Telegram notify error:', err.message);
@@ -682,6 +702,52 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       };
     }
 
+    // Customer just shared their email for a 15-min Google Meet / plan
+    const emailInText = userText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    if (emailInText) {
+      const em = emailInText[0];
+      const emailByLang = {
+        ta: `நன்றி! 😊 உங்கள் Email (**${em}**) பதிவு செய்யப்பட்டது. 15-நிமிட Google Meet / ஆட்டோமேஷன் திட்ட விவரங்களுடன் மித்ரன் (${cfg.founderEmail}) உங்களைத் தொடர்பு கொள்வார்!`,
+        hi: `धन्यवाद! 😊 आपका Email (**${em}**) सेव हो गया है। Mithran (${cfg.founderEmail}) 15-मिनट के Google Meet या प्लान के लिए आपसे संपर्क करेंगे!`,
+        ml: `നന്ദി! 😊 നിങ്ങളുടെ Email (**${em}**) സേവ് ചെയ്തിട്ടുണ്ട്. 15 മിനിറ്റ് Google Meet / പ്ലാൻ വിവരങ്ങളുമായി മിത്രൻ (${cfg.founderEmail}) ബന്ധപ്പെടുന്നതാണ്!`,
+        en: `Thank you! 😊 I've saved your email (**${em}**). Mithran (${cfg.founderEmail}) will send over a quick 15-min Google Meet invite / simple plan for your business!`
+      };
+      return {
+        reply: emailByLang[detectedLang] || emailByLang.en,
+        language: detectedLang,
+        stage: 'LEAD_CAPTURED',
+        industryId: matchedInd?.id || lead.industryId || null,
+        industryName: matchedInd?.name || lead.industryName || null,
+        suggestedSolutions: lead.suggestedSolutions || [],
+        askedForWhatsapp: false,
+        readyToNotifyFounder: true,
+        closed: true,
+        tamilSummary: buildTamilOwnerSummary({ ...lead, email: em }),
+        extracted: { email: em }
+      };
+    }
+
+    // Customer said "No" / "Not now" to setup -> gentle zero-pressure 15-min Google Meet / email option
+    if (/^(?:no|nope|not now|maybe later|not interested right now|இல்லை|வேண்டாம்|नहीं|വേണ്ട)[!., ]*$/i.test(userText.trim()) && (lead.suggestedSolutions?.length > 0 || lead.stage === 'SOLUTION_EXPLANATION')) {
+      const noByLang = {
+        ta: `பரவாயில்லை, எந்த அவசரமும் இல்லை! 😊 தேவைப்படும்போது 15-நிமிட Google Meet அல்லது email மூலம் எளிய திட்டத்தைப் பார்க்க விரும்பினால் உங்கள் email-ஐ இங்கே பகிரலாம் (${cfg.founderEmail}). எப்போது வேண்டுமானாலும் கேட்கலாம்!`,
+        hi: `कोई बात नहीं, बिल्कुल दबाव नहीं है! 😊 अगर आप चाहें तो 15-मिनट की Google Meet या ईमेल पर एक सरल प्लान देखने के लिए अपना email यहाँ लिख सकते हैं (${cfg.founderEmail}) — वरना कभी भी पूछ सकते हैं!`,
+        ml: `ഒരു കുഴപ്പവുമില്ല! 😊 പിന്നീട് ഒരു 15-മിനിറ്റ് Google Meet-ഓ ഇമെയിൽ പ്ലാനോ വേണമെങ്കിൽ നിങ്ങളുടെ email ഇവിടെ നൽകാം (${cfg.founderEmail}) — എപ്പോൾ വേണമെങ്കിലും ചോദിക്കാവുന്നതാണ്!`,
+        en: `No problem at all, zero pressure! 😊 Whenever you're ready, if you'd like a quick 15-min Google Meet overview or a simple plan emailed to you, feel free to drop your email here (or reach Mithran at ${cfg.founderEmail}). Otherwise, ask me anything anytime!`
+      };
+      return {
+        reply: noByLang[detectedLang] || noByLang.en,
+        language: detectedLang,
+        stage: 'CUSTOMER_ENGAGED',
+        industryId: lead.industryId || null,
+        industryName: lead.industryName || null,
+        suggestedSolutions: lead.suggestedSolutions || [],
+        askedForWhatsapp: false,
+        tamilSummary: buildTamilOwnerSummary({ ...lead, objections: [...(lead.objections || []), 'Declined immediate setup'] }),
+        extracted: { objection: 'Declined immediate setup' }
+      };
+    }
+
     // Graceful Close / Wrap-up when user says thanks / all set / bye / done / no more questions
     const isClosingIntent = /^(?:thanks|thank you|thx|ok thanks|okay thanks|all set|that'?s all|nothing else|no thanks|no more|wrap up|we are done|done|bye|goodbye|see you|all good|நன்றி|धन्यवाद|നന്ദി)[!., 😊]*$/i.test(userText.trim())
       || (lead.phoneOrWhatsapp && /^(?:ok|okay|fine|cool|great|no)[!., ]*$/i.test(userText.trim()));
@@ -919,6 +985,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `3. SIMPLE YES / NO STEP: After explaining the flow, ask simply if they'd like to implement this ("Would you like to set this up for your business? Yes / No" and set quickReplies: ["Yes", "No"]).`,
       `4. SPECIALIST HANDOFF ON "YES": Only AFTER the customer says Yes/Ok (or asks to connect), say clearly: our specialist Mithran handles the deeper build directly — please drop your WhatsApp number here so Mithran can connect with you on WhatsApp.`,
       `5. CLOSE CLEANLY ON WHATSAPP CAPTURE: Once the customer shares their WhatsApp number, thank them warmly, confirm Mithran will message them on WhatsApp, set "closed": true and "stage": "LEAD_CAPTURED", and DO NOT ask any more looping follow-up questions!`,
+      `   - If the customer says "No" to setting up now or prefers not to share WhatsApp, accept warmly with zero pressure and offer an optional 15-min Google Meet / email plan (they can drop their email or write to ${cfg.founderEmail}).`,
       `   - WhatsApp already collected (${lead.phoneOrWhatsapp || 'no'}) -> NEVER ask again.`,
       `   - Customer refused sharing number (${lead.whatsappRefused}) -> Respect it completely and NEVER ask again.`,
       `   - If the customer asks for OUR WhatsApp number, immediately share: ${ourWaDisplay} and https://wa.me/${ourWaDigits}.`,
@@ -1230,10 +1297,13 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       history
     });
 
-    // Notify founder on Telegram ONLY once per WhatsApp capture or Human Handoff (prevent duplicate alerts!)
+    // Notify founder on Telegram ONLY once per WhatsApp capture, Email/Meet capture, or Human Handoff (prevent duplicate alerts!)
     if (updatedPhone && !lead.notifiedWhatsapp) {
       const sent = await notifyFounderOnTelegram(lead, text, 'NEW LEAD');
       if (sent) lead = upsertLead(senderId, { notifiedFounder: true, notifiedWhatsapp: true });
+    } else if (updatedEmail && !lead.notifiedEmail) {
+      const sent = await notifyFounderOnTelegram(lead, text, 'NEW MEET / EMAIL LEAD');
+      if (sent) lead = upsertLead(senderId, { notifiedFounder: true, notifiedEmail: true });
     } else if ((askedHuman || lead.humanTakeover) && !lead.notifiedFounder) {
       const sent = await notifyFounderOnTelegram(lead, text, 'HUMAN HANDOFF REQUESTED');
       if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
@@ -1262,12 +1332,15 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const topic = postTopic && DOC_CATALOG[postTopic] ? postTopic : detectDocTopic(commentText, postTopic);
     const doc = DOC_CATALOG[topic] || DOC_CATALOG.general;
     const docUrl = buildDocUrl(baseUrl, topic);
-    const dmText = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
+    const opener = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
+    const dmText = `${opener}\n\nWhich language would you prefer to chat in?\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`.slice(0, 920);
 
     const lead = upsertLead(senderId || `comment_${commentId || Date.now()}`, {
       username: username || 'ig_commenter',
       topic,
       docSent: true,
+      language: 'en',
+      languageConfirmed: false,
       stage: 'NEW_CUSTOMER',
       step: 'NEW_CUSTOMER',
       channel: 'ig_comment',

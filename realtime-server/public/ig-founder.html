@@ -272,8 +272,9 @@
     .stage.comment_dm_sent { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
     .stage.engaged { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
     .stage.qualified { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
-    .stage.meet_booked { background: rgba(245, 196, 81, 0.24); color: #fde68a; border: 1px solid rgba(245, 196, 81, 0.5); }
-    .stage.closed, .stage.closed_timeout { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+    .stage.LEAD_CAPTURED, .stage.HUMAN_FOLLOWUP { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .stage.SOLUTION_EXPLANATION, .stage.CUSTOMER_ENGAGED { background: rgba(245, 196, 81, 0.2); color: #fde68a; }
+    .stage.CLOSED_TIMEOUT { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
 
     .code-line {
       display: flex;
@@ -418,10 +419,10 @@
 
         <div class="row" id="quickReplyChips" style="margin-bottom: 8px;">
           <button class="chip quick-dm" data-dm="Hi">Start ("Hi")</button>
-          <button class="chip quick-dm" data-dm="1. English">1. English</button>
-          <button class="chip quick-dm" data-dm="2. Hindi">2. Hindi</button>
-          <button class="chip quick-dm" data-dm="3. Malayalam">3. Malayalam</button>
-          <button class="chip quick-dm" data-dm="4. Tamil">4. Tamil</button>
+          <button class="chip quick-dm" data-dm="I own a food manufacturing company">Food Manufacturing</button>
+          <button class="chip quick-dm" data-dm="Can you build an e-commerce WordPress website?">Website / Software</button>
+          <button class="chip quick-dm" data-dm="How will this automation work?">Technical Question</button>
+          <button class="chip quick-dm" data-dm="What is your WhatsApp number?">Ask Mithran WA</button>
         </div>
 
         <form id="dmForm" class="row">

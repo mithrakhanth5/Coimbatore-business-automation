@@ -1,33 +1,27 @@
 /**
- * Mithran Automations — Free ($0/month) Google Sheet Lead Sync
- *
- * Setup (60 seconds):
- * 1. Open your Google Sheet -> Extensions -> Apps Script.
- * 2. Paste this code and click Deploy -> New deployment -> Web app.
- * 3. Execute as: "Me" | Who has access: "Anyone".
- * 4. Copy the Web App URL and add it in Render Environment as GOOGLE_SHEET_WEBHOOK_URL.
+ * Mithran Automations 2.0 — Google Sheet Lead Sync (Upgraded Schema)
+ * Upserts existing leads by Lead ID (Column A) without creating duplicate rows.
  */
 
 function doPost(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
     var headers = [
-      'Updated At',
-      'Sender ID',
-      'IG Username',
-      'Contact Name',
-      'Company / Business',
+      'Lead ID',
+      'Timestamp',
+      'Instagram Username',
+      'Customer Name',
+      'Language',
       'Industry',
-      'City',
-      'Pain Point',
-      'Monthly Scale',
-      'WhatsApp / Phone',
-      'Email ID',
-      'Preferred Date / Time',
-      'Google Meet Requested',
-      'Stage',
-      'Channel',
-      'Latest Message'
+      'Business Requirement',
+      'Tamil Summary',
+      'Suggested Solutions',
+      'Current Workflow',
+      'WhatsApp Number',
+      'Contact Consent',
+      'Lead Status',
+      'Follow-Up Status',
+      'Conversation Summary'
     ];
 
     if (sheet.getLastRow() === 0) {
@@ -36,32 +30,32 @@ function doPost(e) {
     }
 
     var data = JSON.parse(e.postData.contents || '{}');
+    var leadId = String(data.leadId || data.senderId || '');
     var rowValues = [
+      leadId,
       data.updatedAt || new Date().toISOString(),
-      String(data.senderId || ''),
       data.username ? '@' + String(data.username).replace(/^@/, '') : '',
       data.name || '',
-      data.businessName || '',
+      data.language || '',
       data.industryName || data.topic || '',
-      data.city || '',
       data.painPoint || '',
-      data.monthlyScale || '',
+      data.tamilSummary || '',
+      data.suggestedSolutions || '',
+      data.existingSoftware || '',
       data.phoneOrWhatsapp || '',
-      data.email || '',
-      data.preferredDateTime || '',
-      data.meetRequested ? 'YES (15-min Sync)' : 'WhatsApp Only',
-      data.stage || '',
-      data.channel || '',
-      data.latestMessage || ''
+      data.contactConsent || 'Pending',
+      data.leadStatus || data.stage || '',
+      data.followUpStatus || '',
+      data.conversationSummary || data.latestMessage || ''
     ];
 
-    // Upsert by Sender ID (Column B) so each prospect stays on one clean row
+    // Upsert by Lead ID (Column A) or fallback legacy Column B
     var lastRow = sheet.getLastRow();
     var targetRow = -1;
-    if (lastRow > 1 && data.senderId) {
-      var ids = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
+    if (lastRow > 1 && leadId) {
+      var ids = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
       for (var i = 0; i < ids.length; i++) {
-        if (String(ids[i][0]) === String(data.senderId)) {
+        if (String(ids[i][0]) === leadId || String(ids[i][1]) === leadId) {
           targetRow = i + 2;
           break;
         }

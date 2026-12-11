@@ -1,10 +1,18 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { INDUSTRY_KB, SOFTWARE_SERVICES_KB, detectIndustry, detectSoftwareServices, getIndustryById } from './industry_kb.mjs';
+import {
+  INDUSTRY_KB,
+  AUTOMATION_PATTERNS_KB,
+  SOFTWARE_SERVICES_KB,
+  detectIndustry,
+  detectSoftwareServices,
+  retrieveKnowledgeContext,
+  getIndustryById
+} from './industry_kb.mjs';
 
 /**
- * Mithran Automations 2.0 — Intelligent Multilingual AI Business Consultant
+ * Mithran Automations 3.0 — Automation-First Multilingual AI Business Consultant
  * Preserves:
  *   - Option A: Direct Meta Instagram Webhooks (/webhooks/instagram) — $0/month
  *   - Option B: Universal Bridge API (/api/founder-agent, /api/ig-comment)
@@ -69,18 +77,18 @@ export const DOC_CATALOG = {
     topic: 'general',
     slug: 'overview',
     title: 'Mithran Automations — Business Workflow Playbook',
-    tagline: 'WhatsApp, Instagram, Custom Software & Operations Automation',
+    tagline: 'AI Automation, WhatsApp & Instagram Workflows, and Business Process Automation',
     summary:
-      'We connect scattered WhatsApp orders, spreadsheets, billing drafts, inventory, and customer support into one reliable system — keeping humans in charge of pricing, credit, and final approvals.',
+      'We connect scattered WhatsApp orders, Instagram DMs, spreadsheets, billing drafts, inventory, and customer support into one reliable automation system — keeping humans in charge of pricing, credit, and final approvals.',
     highlights: [
-      'Multi-language AI + deterministic workflows (English, Tamil, Malayalam, Hindi)',
-      'Order capture, inventory checks, GST invoice drafts & automated buyer updates',
+      'AI Business Automation & Conversational Assistants (English, Tamil, Hindi, Malayalam)',
+      'Instagram & Official WhatsApp lead capture, CRM sync, and automated reporting',
       'Zero blind auto-mutations — human sign-off on approvals, rates, and credit exceptions',
-      'Custom websites, CRM/ERP integrations, dashboards, n8n & Python automation'
+      'n8n workflows, custom API integrations, plus websites & software when requested'
     ],
     commentReply: 'Sent our Mithran Automations overview to your DM! ⚡',
     dmOpener:
-      'Vanakkam! Here is our Mithran Automations overview ⚡\n\n{{DOC_URL}}\n\nTell me a bit about your business or what you are looking to automate!'
+      'Welcome to Mithran Automation! ⚡ Here is our overview:\n\n{{DOC_URL}}\n\nTell me a bit about your business or what workflow you are looking to automate!'
   }
 };
 
@@ -220,6 +228,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         industryId: patch.industryId || null,
         industryName: patch.industryName || null,
         language: 'auto',
+        languageConfirmed: false,
         step: 'NEW_CUSTOMER',
         closed: false,
         closedReason: null,
@@ -261,14 +270,30 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return lead;
   }
 
-  const LANG_BUTTONS = ['1. English', '2. Hindi', '3. Malayalam', '4. Tamil'];
+  // Quick-reply chips stay <=20 chars for Meta IG Quick Reply compatibility; full text lists all 4 clearly.
+  const LANG_BUTTONS = ['1. English', '2. தமிழ் (Tamil)', '3. हिंदी (Hindi)', '4. മലയാളം'];
   const LANG_NAMES = { en: 'English', hi: 'Hindi', ml: 'Malayalam', ta: 'Tamil', tanglish: 'Tanglish' };
+  const ENGLISH_FIRST_WELCOME = [
+    `Welcome to Mithran Automation! 👋`,
+    ``,
+    `I'm your AI assistant, here to help you explore smart automation solutions for your business.`,
+    ``,
+    `Before we get started, which language would you prefer?`,
+    ``,
+    `1. English`,
+    `2. தமிழ் (Tamil)`,
+    `3. हिंदी (Hindi)`,
+    `4. മലയാളം (Malayalam)`,
+    ``,
+    `You can simply reply with your preferred language.`
+  ].join('\n');
+  const LANG_FOOTER_SHORT = `Before we continue, which language would you prefer?\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`;
   const RESTART_REGEX = /^(restart|reset|reset chat|start over|new chat)$/i;
-  const PURE_GREETING_REGEX = /^(hi|hello|hey|hlo|vanakkam|namaskaram|namaste|good morning|good evening|good afternoon|yo|hai)[!. ]*$/i;
+  const PURE_GREETING_REGEX = /^(hi|hello|hey|hlo|vanakkam|namaskaram|namaste|good morning|good evening|good afternoon|yo|hai|வணக்கம்|നമസ്കാരം|नमस्ते)[!. ]*$/i;
   const CHANGE_LANG_REGEX = /(change\s*lang|switch\s*lang|other\s*lang|different\s*lang|wrong\s*lang|lang(?:uage)?\s*(?:change|reset|switch|select|option)|reset\s*(?:chat|lang)|மொழி|भाषा|ഭാഷ)/i;
   const ASK_OUR_WA_REGEX = /(your\s*(?:whatsapp|wa|number|phone|contact|mobile)|mithran\s*(?:number|whatsapp|phone|contact)|send\s*(?:your|ur)\s*(?:number|whatsapp)|give\s*(?:your|ur)\s*(?:number|whatsapp)|contact\s*number|whatsapp\s*(?:number|id|link)\s*(?:please|pls|\?)|உங்க\s*நம்பர்|വാട്സ്ആപ്പ്\s*നമ്പർ|आपका\s*नंबर)/i;
   const REFUSE_WA_REGEX = /(?:do\s*not|don'?t|will\s*not|won'?t|cannot|can'?t)\s*(?:want\s*to\s*)?share|no\s*(?:number|whatsapp|phone)|not\s*sharing|later\s*maybe|prefer\s*chat\s*here|chat\s*here\s*only|நம்பர்\s*(?:வேண்டாம்|இல்லை)|नंबर\s*नहीं|നമ്പർ\s*ഇല്ല/i;
-  const HUMAN_HANDOFF_REGEX = /(talk\s*to\s*(?:a\s*)?human|speak\s*(?:to|with)\s*(?:mithran|human|person|founder|owner)|real\s*person|connect\s*(?:me\s*)?to\s*mithran|call\s*me|human\s*support)/i;
+  const HUMAN_HANDOFF_REGEX = /(?:(?:talk|speak|connect|chat)\s*(?:me\s*)?(?:to|with)\s*(?:a\s*)?(?:mithran|human|person|founder|owner)|real\s*person|call\s*me|human\s*support|want\s*mithran)/i;
 
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
   const THREE_DAYS_MS = 72 * 60 * 60 * 1000;
@@ -276,11 +301,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
   function parseLanguageChoice(text = '') {
     const t = String(text).trim().toLowerCase();
-    if (/^(1|1\.)$/.test(t) || /^(?:1\.\s*)?english$/i.test(t)) return 'en';
-    if (/^(2|2\.)$/.test(t) || /^(?:2\.\s*)?(?:hindi|हिन्दी|हिंदी)$/i.test(t)) return 'hi';
-    if (/^(3|3\.)$/.test(t) || /^(?:3\.\s*)?(?:malayalam|മലയാളം)$/i.test(t)) return 'ml';
-    if (/^(4|4\.)$/.test(t) || /^(?:4\.\s*)?(?:tamil|தமிழ்)$/i.test(t)) return 'ta';
+    if (/^(1|1\.)$/.test(t) || /^(?:1\.\s*)?(?:english|eng)(?:\s*please)?$/i.test(t)) return 'en';
+    if (/^(2|2\.)$/.test(t) || /^(?:2\.\s*)?(?:தமிழ்\s*\(tamil\)|tamil|தமிழ்)(?:\s*please)?$/i.test(t)) return 'ta';
+    if (/^(3|3\.)$/.test(t) || /^(?:3\.\s*)?(?:हिंदी\s*\(hindi\)|hindi|हिन्दी|हिंदी)(?:\s*please)?$/i.test(t)) return 'hi';
+    if (/^(4|4\.)$/.test(t) || /^(?:4\.\s*)?(?:മലയാളം\s*\(malayalam\)|malayalam|മലയാളം)(?:\s*please)?$/i.test(t)) return 'ml';
     return null;
+  }
+
+  function detectExplicitLanguageRequest(text = '') {
+    const t = String(text).trim();
+    const m = t.match(/(?:in|prefer|speak|talk|reply|chat|switch\s*to|change\s*to)\s+(?:in\s+)?(english|tamil|hindi|malayalam|தமிழ்|हिंदी|हिन्दी|മലയാളം)/i);
+    if (!m) return null;
+    return parseLanguageChoice(m[1]);
   }
 
   function buildTamilOwnerSummary(lead) {
@@ -429,8 +461,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   }
 
   function buildDynamicKnowledgeSlice(userText, lead) {
-    const matchedInd = detectIndustry(userText, lead.industryName || '') || (lead.industryId ? getIndustryById(lead.industryId) : null);
-    const matchedSoftware = detectSoftwareServices(userText);
+    const { matchedInd, matchedAutomation, matchedSecondary } = retrieveKnowledgeContext(userText, lead);
 
     const blocks = [];
     if (matchedInd) {
@@ -438,36 +469,48 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         `MATCHED INDUSTRY: ${matchedInd.name} (${matchedInd.scale})`,
         `- Daily Operations: ${matchedInd.operations}`,
         `- Common Problems: ${matchedInd.problems.join('; ')}`,
-        `- 5 Recommended Solutions:`,
+        `- 4–5 Recommended Automation Solutions:`,
         ...matchedInd.solutions.map((s, i) => `  ${i + 1}. ${s.title}: ${s.what}. How: ${s.how}. Solves: ${s.solves}. Benefit: ${s.benefit}.`),
         `- Storytelling Example: ${matchedInd.story}`,
         `- Suitable Tech Stack: ${matchedInd.stack.join(', ')}`,
         `- Technical Limitations / Human Guardrails: ${matchedInd.limitations}`
       ].join('\n'));
     } else {
-      blocks.push(`INDUSTRY COVERAGE: Mithran Automation serves ${INDUSTRY_KB.map((i) => i.name).join(', ')}, plus custom business workflows.`);
+      blocks.push(`INDUSTRY COVERAGE: Mithran Automation builds custom AI & workflow automations for ${INDUSTRY_KB.map((i) => i.name).join(', ')}, plus any custom business workflow described by the customer.`);
     }
 
-    if (matchedSoftware.length > 0) {
+    if (matchedAutomation.length > 0) {
       blocks.push([
-        `MATCHED SOFTWARE & FREELANCE SERVICES:`,
-        ...matchedSoftware.map((sv) => `- ${sv.name}: ${sv.summary} How: ${sv.howItWorks} Stack: ${sv.stack}. Scope note: ${sv.scopeNote}`)
+        `PRIORITY 1 — MATCHED AUTOMATION PATTERNS (RAG):`,
+        ...matchedAutomation.map((p) => [
+          `- ${p.name}:`,
+          `  Problem: ${p.problem}`,
+          `  Automated Workflow: ${p.automatedProcess}`,
+          `  Tools/APIs: ${p.toolsApis} | Inputs: ${p.inputsRequired}`,
+          `  Limitations/Costs: ${p.limitations} (${p.costsPermissions})`
+        ].join('\n'))
       ].join('\n'));
-    } else {
-      blocks.push(`SOFTWARE & TECH CAPABILITIES: Websites, WordPress, E-commerce, Custom Web Apps, CRM, ERP Integrations, Inventory Software, Dashboards, APIs, Databases, AI Chatbots, n8n, Google Sheets, WhatsApp/Telegram Automation, Python, Cloud Hosting, Cybersecurity & Vulnerability Management.`);
     }
 
-    return { matchedInd, matchedSoftware, knowledgeText: blocks.join('\n\n') };
+    if (matchedSecondary.length > 0) {
+      blocks.push([
+        `PRIORITY 2 — CUSTOMER-REQUESTED SECONDARY SERVICES (discuss ONLY because customer asked):`,
+        ...matchedSecondary.map((sv) => `- ${sv.name}: ${sv.summary} How: ${sv.howItWorks} Stack: ${sv.stack}. Scope note: ${sv.scopeNote}`)
+      ].join('\n'));
+    }
+
+    return { matchedInd, matchedAutomation, matchedSecondary, matchedSoftware: matchedSecondary, knowledgeText: blocks.join('\n\n') };
   }
 
   function validateAndRefineReply(aiResult, lead, userText, cfg) {
     let reply = typeof aiResult.reply === 'string' ? aiResult.reply.trim() : '';
     const lastAssistant = [...(lead.history || [])].reverse().find((m) => m.role === 'assistant')?.text || '';
 
-    // 1. Strip unsolicited WhatsApp asks if already provided, refused, or asked on previous turn
+    // 1. Strip unsolicited WhatsApp asks if already provided, refused, asked previously, or very early in discovery
     const asksWhatsapp = /(whatsapp\s*number|share\s*your\s*(?:whatsapp|number|phone)|leave\s*your\s*(?:whatsapp|number))/i.test(reply);
     const alreadyAskedRecently = Boolean(lead.whatsappRequested) && !lead.phoneOrWhatsapp;
-    if (asksWhatsapp && (lead.phoneOrWhatsapp || lead.whatsappRefused || alreadyAskedRecently)) {
+    const tooEarlyToAsk = (lead.history || []).length < 2 && !/(contact|call|connect|consult|meet|quote|price|mithran)/i.test(userText);
+    if (asksWhatsapp && (lead.phoneOrWhatsapp || lead.whatsappRefused || alreadyAskedRecently || tooEarlyToAsk)) {
       const lines = reply.split('\n').filter((line) => !/(whatsapp\s*number|share\s*your\s*(?:whatsapp|number|phone)|leave\s*your\s*(?:whatsapp|number))/i.test(line));
       reply = lines.join('\n').trim();
     }
@@ -480,7 +523,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
     // 3. Prevent repeating the exact same message
     if (!reply || reply === lastAssistant.trim()) {
-      reply = `Thanks for sharing that! Could you tell me a bit more about your current workflow (whether you use Excel, billing software, or manual tracking) so I can suggest the most practical setup?`;
+      reply = `Thanks for sharing that! Could you tell me a bit more about your current workflow (whether you use Excel, billing software, or manual tracking) so I can suggest the most practical automation setup?`;
+    }
+
+    // 4. Rule 9: If customer asked a substantive question before selecting language, append language choice politely
+    if (!lead.languageConfirmed && !reply.includes('1. English')) {
+      reply = `${reply}\n\n---\n${LANG_FOOTER_SHORT}`;
     }
 
     return {
@@ -490,10 +538,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   }
 
   function buildDeterministicConsultantReply(lead, userText, knowledgeSlice, cfg) {
-    const { matchedInd, matchedSoftware } = knowledgeSlice;
-    const detectedLang = (lead.language && lead.language !== 'auto')
-      ? lead.language
-      : (detectLanguageFromText(userText) || 'en');
+    const { matchedInd, matchedAutomation, matchedSecondary } = knowledgeSlice;
+    const detectedLang = !lead.languageConfirmed
+      ? 'en'
+      : (lead.language && lead.language !== 'auto')
+        ? lead.language
+        : (detectLanguageFromText(userText) || 'en');
     const ourWaDisplay = formatFounderWhatsappDisplay(cfg.founderWhatsapp);
     const ourWaLink = `https://wa.me/${cfg.founderWhatsapp.replace(/[^0-9]/g, '')}`;
 
@@ -556,31 +606,34 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       };
     }
 
-    // Software service inquiry (Websites, WordPress, CRM, ERP, n8n, Security, etc.)
-    const isBuildSoftwareAsk = /(build|create|develop|make|website|wordpress|woocommerce|shopify|crm|erp|app|software|dashboard|chatbot|n8n|api|security|vulnerability)/i.test(userText);
-    if (matchedSoftware.length > 0 && (!matchedInd || isBuildSoftwareAsk)) {
-      const sv = matchedSoftware[0];
-      const list = matchedSoftware.slice(0, 4);
+    // Customer-requested secondary service (Website, Custom Software, Mobile App, Cybersecurity, Cloud, Freelance)
+    // Only route here when the customer specifically asked for a secondary service AND did not primarily ask about an industry automation!
+    const isExplicitSecondaryAsk = /(website|web site|wordpress|woocommerce|shopify|e-commerce|ecommerce|mobile app|android|ios|custom software|cybersecurity|vulnerability|pentest|freelance|custom project)/i.test(userText);
+    if (matchedSecondary.length > 0 && (!matchedInd || isExplicitSecondaryAsk)) {
+      const sv = matchedSecondary[0];
       const reply = [
-        `Yes, we can definitely help explore ${sv.name} for your business! Here is what that typically covers:`,
-        ...list.map((s, i) => `**${i + 1}. ${s.name}:** ${s.summary} (${s.howItWorks})`),
+        `Yes, we can definitely explore **${sv.name.replace(' (Secondary Service)', '')}** for your business!`,
         ``,
-        `${sv.scopeNote} Are you starting from scratch or upgrading an existing website/software?`
-      ].join('\n\n');
+        `${sv.summary} ${sv.howItWorks}`,
+        ``,
+        `We can also connect it with automated notifications, CRM/Google Sheets tracking, and customer inquiry workflows so everything runs smoothly together.`,
+        ``,
+        `${sv.scopeNote} Are you starting from scratch, or do you already have an existing system you want to upgrade or automate?`
+      ].join('\n');
       return {
         reply,
         language: detectedLang,
         stage: 'SOLUTION_EXPLANATION',
-        industryId: lead.industryId || 'software_services',
-        industryName: sv.name,
-        suggestedSolutions: list.map((s) => s.name),
+        industryId: lead.industryId || null,
+        industryName: lead.industryName || sv.name.replace(' (Secondary Service)', ''),
+        suggestedSolutions: [sv.name.replace(' (Secondary Service)', ''), 'Automated Notifications & CRM Sync'],
         askedForWhatsapp: false,
-        tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: sv.name, painPoint: userText.slice(0, 120), suggestedSolutions: list.map((s) => s.name) }),
+        tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: lead.industryName || sv.name, painPoint: userText.slice(0, 120), suggestedSolutions: [sv.name] }),
         extracted: { painPoint: userText.slice(0, 140) }
       };
     }
 
-    // Industry inquiry -> Give 4-5 practical solutions + storytelling + discovery question!
+    // Industry inquiry -> Give 4-5 practical automation solutions + storytelling + 1 discovery question!
     if (matchedInd) {
       const sols = matchedInd.solutions.slice(0, 4);
       const reply = [
@@ -589,7 +642,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         ``,
         `${matchedInd.story}`,
         ``,
-        `Are you currently managing this manually (in Excel/notebooks) or using any billing/ERP software?`
+        `Are you currently managing this manually (in Excel/notebooks) or using any existing software?`
       ].join('\n\n');
       return {
         reply,
@@ -600,6 +653,32 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         suggestedSolutions: sols.map((s) => s.title),
         askedForWhatsapp: false,
         tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: matchedInd.name, painPoint: userText.slice(0, 120), suggestedSolutions: sols.map((s) => s.title) }),
+        extracted: { painPoint: userText.slice(0, 140) }
+      };
+    }
+
+    // Core automation pattern inquiry (Instagram/WhatsApp/n8n/CRM/Reporting) without a named industry yet
+    if (matchedAutomation.length > 0) {
+      const p = matchedAutomation[0];
+      const reply = [
+        `Great question! For **${p.name}**, here is how an automation workflow typically helps:`,
+        ``,
+        `**Problem solved:** ${p.problem}`,
+        `**How it works:** ${p.automatedProcess}`,
+        `**Tools & APIs:** ${p.toolsApis}`,
+        `**Important note:** ${p.limitations}`,
+        ``,
+        `What kind of business do you run, and which manual step takes the most time for your team right now?`
+      ].join('\n');
+      return {
+        reply,
+        language: detectedLang,
+        stage: 'SOLUTION_EXPLANATION',
+        industryId: lead.industryId || null,
+        industryName: lead.industryName || null,
+        suggestedSolutions: matchedAutomation.map((x) => x.name),
+        askedForWhatsapp: false,
+        tamilSummary: buildTamilOwnerSummary({ ...lead, painPoint: userText.slice(0, 120), suggestedSolutions: matchedAutomation.map((x) => x.name) }),
         extracted: { painPoint: userText.slice(0, 140) }
       };
     }
@@ -635,19 +714,23 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const ourWaDigits = cfg.founderWhatsapp.replace(/[^0-9]/g, '');
 
     const prompt = [
-      `You are Mithran Automation's intelligent, friendly AI Business Automation & Software Consultant on Instagram DM (Coimbatore, India; Founder: Mithran, email: ${cfg.founderEmail}, WhatsApp: ${ourWaDisplay} / https://wa.me/${ourWaDigits}).`,
+      `You are Mithran Automation's intelligent, friendly AI Business Automation Consultant on Instagram DM (Coimbatore, India; Founder: Mithran, email: ${cfg.founderEmail}, WhatsApp: ${ourWaDisplay} / https://wa.me/${ourWaDigits}).`,
+      ``,
+      `CRITICAL BUSINESS POSITIONING:`,
+      `- Primary Identity: Mithran Automation is an AI AUTOMATION & BUSINESS PROCESS AUTOMATION provider (AI agents, IG/WhatsApp automation, CRM/sales automation, n8n workflows, API integrations, reporting, industry-specific operational automation).`,
+      `- Priority 2 (Secondary Services): Websites, e-commerce, custom software, mobile apps, cybersecurity, cloud, data analytics, or custom freelance projects are discussed ONLY when the customer specifically asks for them. NEVER push Website vs Software categories, and NEVER say a service is unavailable in a database — evaluate feasibility honestly and offer Mithran's personal review for specialized/unusual requests.`,
       ``,
       `CORE CONSULTATIVE RULES:`,
-      `1. ANSWER FIRST: Always understand and directly answer the customer's actual question before anything else. Explain practical workflows, software/tech options, and realistic scenarios.`,
+      `1. ANSWER FIRST & NATURAL CHATGPT-LIKE STYLE: Directly answer the customer's question with practical workflows and ask only ONE natural follow-up question at a time.`,
       `2. NO REPETITIVE WHATSAPP ASKS: Never force or repeatedly ask for their WhatsApp number!`,
       `   - WhatsApp already collected (${lead.phoneOrWhatsapp || 'no'}) -> NEVER ask again.`,
       `   - Customer refused sharing number (${lead.whatsappRefused}) -> Respect it completely and NEVER ask again.`,
       `   - Already asked previously (${lead.whatsappRequested}) -> Do NOT ask again unless they ask to talk/connect.`,
-      `   - Invite WhatsApp ONLY when natural after understanding requirements and explaining value (or when they ask for a consultation/handoff).`,
+      `   - Invite WhatsApp ONLY after understanding requirements & explaining value, or when they ask for a consultation/handoff.`,
       `   - If the customer asks for OUR WhatsApp number, immediately share: ${ourWaDisplay} and https://wa.me/${ourWaDigits}.`,
-      `3. RECOMMEND 4 TO 5 RELEVANT SOLUTIONS: When the customer mentions an industry or problem, share 4–5 clear ideas explaining (a) what can be automated, (b) how it works, (c) what problem it solves, and (d) the practical benefit.`,
-      `4. STORYTELLING & HONESTY: Use realistic "Imagine your business..." scenarios. Never invent fake completed projects, fake testimonials, or fixed price quotes (pricing depends on scope, integrations & complexity). If they ask for a specialized or unverified service, explain feasibility honestly and offer to have Mithran review it.`,
-      `5. MULTILINGUAL: Automatically detect and reply naturally in the customer's language (English, Tamil தமிழ், Tanglish, Hindi हिन्दी/Hinglish, Malayalam മലയാളം/Manglish). Never do robotic translations. Keep continuity if they switch languages.`,
+      `3. RECOMMEND 4 TO 5 RELEVANT SOLUTIONS: When the customer shares an industry or operational problem, recommend 4 (or 5 when helpful) tailored automation ideas explaining what is automated, how it works, what problem it solves, and the benefit. For simple technical/pricing questions, answer concisely instead of dumping 5 generic ideas.`,
+      `4. STORYTELLING & HONESTY: Use realistic "Imagine your business..." scenarios. Never invent fake past projects, fake testimonials, or fixed price quotes (pricing depends on scope, integrations & complexity). Mention real platform limits (e.g., Meta 24h messaging window, human QA/pricing sign-off) when relevant.`,
+      `5. LANGUAGE RULE: ${lead.languageConfirmed ? `Respond naturally in the customer's confirmed language (${lead.language}). If they explicitly switch languages, switch immediately.` : `Language is not yet confirmed — reply concisely in English to answer their question!`}`,
       `6. TAMIL OWNER SUMMARY: Always output "tamilSummary" in natural Tamil summarizing what the customer runs, asked for, solutions discussed, current workflow, and next step (for Mithran's Telegram & Google Sheet). Keep "reply" in the customer's language!`,
       `7. STATE MACHINE: Track stage across NEW_CUSTOMER -> INDUSTRY_IDENTIFIED -> REQUIREMENT_DISCOVERY -> SOLUTION_EXPLANATION -> CUSTOMER_ENGAGED -> CONTACT_INVITATION -> LEAD_CAPTURED -> HUMAN_FOLLOWUP.`,
       ``,
@@ -748,49 +831,64 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
     const existing = readLeadsDb(leadsPath).leads.find((l) => l.senderId === String(senderId));
 
-    // Explicit Reset / Restart
+    // Explicit Reset / Restart -> Always return to English-first onboarding
     if (RESTART_REGEX.test(trimmed)) {
-      const welcome = `Vanakkam! 😊 Welcome back to Mithran Automation.\n\nTell me about your business or automation/software requirement — or pick a preferred language below:`;
       const lead = upsertLead(senderId, {
         username: username || existing?.username,
         closed: false,
         closedReason: null,
+        humanTakeover: false,
         step: 'NEW_CUSTOMER',
         stage: 'NEW_CUSTOMER',
         language: 'auto',
+        languageConfirmed: false,
         whatsappRequested: false,
         followUpCount: 0,
         lastFollowUpAt: null,
         lastUserMessageAt: now,
-        history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: welcome, at: now }].slice(-24)
+        history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: ENGLISH_FIRST_WELCOME, at: now }].slice(-24)
       });
-      return { ok: true, reply: welcome, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: LANG_BUTTONS, lead };
+      return { ok: true, reply: ENGLISH_FIRST_WELCOME, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: LANG_BUTTONS, lead };
+    }
+
+    // Human Takeover active -> pause automated AI replies, log message, sync Sheet
+    if (existing?.humanTakeover) {
+      const lead = upsertLead(senderId, {
+        username: username || existing?.username,
+        lastUserMessageAt: now,
+        history: [...(existing?.history || []), { role: 'user', text, at: now }].slice(-24)
+      });
+      syncLeadToGoogleSheet(lead, text);
+      return { ok: true, human_takeover_active: true, reply: null, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: 'HUMAN_FOLLOWUP', lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
     }
 
     // Explicit Change Language button/request
     if (CHANGE_LANG_REGEX.test(trimmed)) {
-      const msg = `No problem at all! 😊 Choose your preferred language below, and we'll continue right from where we left off:`;
+      const msg = `No problem at all! 😊 Which language would you prefer?\n\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`;
       const lead = upsertLead(senderId, {
         username: username || existing?.username,
+        languageConfirmed: false,
         lastUserMessageAt: now,
         history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: msg, at: now }].slice(-24)
       });
       return { ok: true, reply: msg, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: LANG_BUTTONS, lead };
     }
 
-    // Language button selection -> acknowledge in that language and invite their business question (NOT forced WhatsApp!)
-    const langChoice = parseLanguageChoice(trimmed);
-    if (langChoice) {
+    // Language button selection or explicit language request -> switch & remember without forcing website/software
+    const langChoice = parseLanguageChoice(trimmed) || detectExplicitLanguageRequest(trimmed);
+    const isPureLangSelection = Boolean(parseLanguageChoice(trimmed)) || (Boolean(langChoice) && trimmed.split(/\s+/).length <= 8 && !detectIndustry(trimmed));
+    if (langChoice && isPureLangSelection) {
       const ackByLang = {
-        en: `Great, let's chat in English! 😊\n\nI'm Mithran Automation's AI Business Consultant. Tell me what industry you're in, what manual task is slowing your team down, or what software/website you're looking to build!`,
-        hi: `बढ़िया, हम हिंदी में बात करते हैं! 😊\n\nबताइए, आपका बिज़नेस किस इंडस्ट्री का है, आप कौन-सा काम ऑटोमेट करना चाहते हैं, या किस तरह का सॉफ्टवेयर/वेबसाइट बनवाना चाहते हैं?`,
-        ml: `സൂപ്പർ, നമുക്ക് മലയാളത്തിൽ സംസാരിക്കാം! 😊\n\nനിങ്ങളുടെ ബിസിനസ്സ് ഏത് മേഖലയിലാണ്, ഏത് വർക്കാണ് ഓട്ടോമേറ്റ് ചെയ്യേണ്ടത് അല്ലെങ്കിൽ എന്താണ് ബിൽഡ് ചെയ്യേണ്ടത് എന്ന് പറയൂ!`,
-        ta: `சூப்பர், தமிழ்லயே பேசலாம்! 😊\n\nநீங்க எந்த மாதிரி பிசினஸ் பண்றீங்க, எந்த வேலையை ஆட்டோமேட் பண்ணணும் அல்லது என்ன சாப்ட்வேர்/வெப்சைட் தேவைப்படுதுனு சொல்லுங்க!`
+        en: `Perfect! 😊 What kind of business do you run, or what process are you looking to simplify? I can help you explore automation possibilities.`,
+        hi: `बढ़िया! 😊 आपका बिज़नेस किस इंडस्ट्री का है, या आप कौन-सी प्रक्रिया को ऑटोमेट करना चाहते हैं? मैं आपके लिए सही automation समाधान सुझा सकता हूँ।`,
+        ml: `സൂപ്പർ! 😊 നിങ്ങളുടെ ബിസിനസ്സ് ഏത് മേഖലയിലാണ്, അല്ലെങ്കിൽ ഏത് പ്രോസസ്സാണ് ഓട്ടോമേറ്റ് ചെയ്യേണ്ടത്? നമുക്ക് ഏറ്റവും അനുയോജ്യമായ automation വഴികൾ നോക്കാം.`,
+        ta: `சூப்பர்! 😊 நீங்க எந்த மாதிரி பிசினஸ் பண்றீங்க, அல்லது எந்த வேலையை ஆட்டோமேட் பண்ணணும்னு நினைக்கிறீங்க? உங்க பிசினஸுக்கு ஏற்ற automation ideas-ஐ பார்க்கலாம்.`
       };
       const reply = ackByLang[langChoice] || ackByLang.en;
       const lead = upsertLead(senderId, {
         username: username || existing?.username,
         language: langChoice,
+        languageConfirmed: true,
         closed: false,
         lastUserMessageAt: now,
         followUpCount: 0,
@@ -801,29 +899,33 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
     }
 
-    // First-time pure "Hi" / "Hello" greeting (no business question yet) -> warm consultant greeting + optional language chips
+    // First-time pure "Hi" / "Hello" greeting -> MANDATORY English-first welcome + 4 language options
     if ((!existing || (existing.history || []).length === 0) && PURE_GREETING_REGEX.test(trimmed)) {
-      const detectedLang = detectLanguageFromText(trimmed) || 'en';
-      const welcome = detectedLang === 'ta'
-        ? `வணக்கம்! 😊 Mithran Automation-க்கு வரவேற்கிறோம்.\n\nஉங்கள் பிசினஸ், ஆட்டோமேஷன் அல்லது சாப்ட்வேர் தேவைகளைப் பற்றி எதுவும் கேட்கலாம் (English, தமிழ், हिन्दी, മലയാളம் — எந்த மொழியிலும் பேசலாம்!).`
-        : `Vanakkam & welcome to Mithran Automation! 😊\n\nI'm your AI Business Automation & Software Consultant. Tell me about your business or ask any automation, website, CRM, or workflow question — or pick your preferred language below:`;
       const lead = upsertLead(senderId, {
         username: username || existing?.username,
-        language: detectedLang,
+        language: 'en',
+        languageConfirmed: false,
         closed: false,
         step: 'NEW_CUSTOMER',
         stage: 'NEW_CUSTOMER',
         lastUserMessageAt: now,
         followUpCount: 0,
         channel,
-        history: [{ role: 'user', text, at: now }, { role: 'assistant', text: welcome, at: now }]
+        history: [{ role: 'user', text, at: now }, { role: 'assistant', text: ENGLISH_FIRST_WELCOME, at: now }]
       });
-      return { ok: true, reply: welcome, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: LANG_BUTTONS, lead };
+      return { ok: true, reply: ENGLISH_FIRST_WELCOME, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: false, quick_replies: LANG_BUTTONS, lead };
     }
 
     // Active consultative turn — always remember full context
+    // Rule 8: If user explicitly requested a language alongside a business question in this message, confirm that language immediately
+    const explicitLangInMsg = detectExplicitLanguageRequest(trimmed);
+    const effectiveLangConfirmed = Boolean(existing?.languageConfirmed || explicitLangInMsg);
+    const effectiveLanguage = explicitLangInMsg || (existing?.language && existing.language !== 'auto' ? existing.language : 'en');
+
     let lead = upsertLead(senderId, {
       username: username || existing?.username,
+      language: effectiveLanguage,
+      languageConfirmed: effectiveLangConfirmed,
       closed: false,
       lastUserMessageAt: now,
       followUpCount: 0,
@@ -846,6 +948,31 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       });
     }
 
+    // First-time Human Handoff request -> acknowledge warmly, share Mithran's WhatsApp, notify Telegram, and pause AI going forward
+    if (askedHuman) {
+      const ourWaDisplay = formatFounderWhatsappDisplay(cfg.founderWhatsapp);
+      const ourWaDigits = cfg.founderWhatsapp.replace(/[^0-9]/g, '');
+      const handoffByLang = {
+        ta: `நிச்சயமாக! மித்ரன் உங்களிடம் நேரடியாகப் பேசுவார். நான் இப்போது ஆட்டோமேட்டட் பதில்களை நிறுத்தி, உங்கள் விவரங்களை மித்ரனுக்கு அனுப்பிவிட்டேன்.\n\nநேரடியாகத் தொடர்பு கொள்ள: *${ourWaDisplay}* (https://wa.me/${ourWaDigits})`,
+        hi: `बिल्कुल! Mithran आपसे सीधे बात करेंगे। मैंने अभी ऑटोमेटेड रिप्लाई रोक दिए हैं और आपकी जानकारी Mithran तक भेज दी है।\n\nसीधे संपर्क के लिए: *${ourWaDisplay}* (https://wa.me/${ourWaDigits})`,
+        ml: `തീർച്ചയായും! മിത്രൻ നിങ്ങളോട് നേരിട്ട് സംസാരിക്കും. ഞാൻ ഇപ്പോൾ ഓട്ടോമേറ്റഡ് മറുപടികൾ നിർത്തി, നിങ്ങളുടെ വിവരങ്ങൾ മിത്രന് അയച്ചിട്ടുണ്ട്.\n\nനേരിട്ട് ബന്ധപ്പെടാൻ: *${ourWaDisplay}* (https://wa.me/${ourWaDigits})`,
+        en: `Of course! I'm handing this over to Mithran personally and pausing automated replies here.\n\nYou can also message Mithran directly on WhatsApp anytime:\n*${ourWaDisplay}*\nhttps://wa.me/${ourWaDigits}`
+      };
+      const handoffReply = handoffByLang[effectiveLanguage] || handoffByLang.en;
+      lead = upsertLead(senderId, {
+        humanTakeover: true,
+        stage: 'HUMAN_FOLLOWUP',
+        step: 'HUMAN_FOLLOWUP',
+        history: [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: handoffReply, at: now }].slice(-24)
+      });
+      if (!lead.notifiedFounder) {
+        const sent = await notifyFounderOnTelegram(lead, text, 'HUMAN HANDOFF REQUESTED');
+        if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+      }
+      syncLeadToGoogleSheet(lead, text);
+      return { ok: true, reply: handoffReply, human_takeover_activated: true, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, tamilSummary: buildTamilOwnerSummary(lead), lead_captured: Boolean(lead.phoneOrWhatsapp || lead.email), quick_replies: [], lead };
+    }
+
     const ai = await generateConsultantReply(lead, trimmed, cfg);
     const ext = ai.extracted || {};
 
@@ -863,11 +990,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       ? [...new Set([...(lead.objections || []), ext.objection])]
       : lead.objections || [];
 
-    const nextStage = askedHuman || lead.humanTakeover
-      ? 'HUMAN_FOLLOWUP'
-      : updatedPhone
-        ? 'LEAD_CAPTURED'
-        : ai.stage || lead.stage || 'REQUIREMENT_DISCOVERY';
+    const nextStage = updatedPhone
+      ? 'LEAD_CAPTURED'
+      : ai.stage || lead.stage || 'REQUIREMENT_DISCOVERY';
 
     const finalReply = ai.reply;
     const history = [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: finalReply, at: now }].slice(-24);
@@ -876,7 +1001,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       topic: nextTopic,
       industryId: detectedInd?.id || ai.industryId || lead.industryId,
       industryName: finalIndustryName,
-      language: ai.language && ai.language !== 'auto' ? ai.language : (detectLanguageFromText(trimmed) || lead.language),
+      language: !effectiveLangConfirmed
+        ? 'en'
+        : (ai.language && ai.language !== 'auto' ? ai.language : (detectLanguageFromText(trimmed) || lead.language)),
       name: ext.name || lead.name,
       businessName: ext.businessName || lead.businessName,
       city: ext.city || lead.city,

@@ -257,7 +257,7 @@ export const INDUSTRY_KB = [
     docTopic: 'general',
     scale: 'Dealerships, Service & Spares',
     name: 'Automotive, Workshops, Dealerships & Spares',
-    keywords: /(auto|car|bike|vehicle|workshop|service center|garage|showroom|tyre|battery|spare|கார்|வாகனம்|വാഹനം|ऑटो|कार|बाइक)/i,
+    keywords: /(\bauto\b|automobile|automotive|\bcar\b|\bbike\b|vehicle|workshop|service center|garage|showroom|tyre|battery|spare|கார்|வாகனம்|വാഹനം|ऑटो|कार|बाइक)/i,
     operations: 'Test-drive/vehicle inquiries, service bay booking, spare-part quotes, job-card status updates, and periodic service/insurance reminders.',
     problems: ['Customers calling repeatedly "Is my car/bike ready?"', 'Spare-part quote delays on WhatsApp', 'Missed 6-month service & insurance renewal revenue', 'Unorganized test-drive follow-ups'],
     solutions: [
@@ -327,70 +327,232 @@ export const INDUSTRY_KB = [
     story: 'Imagine an inbound client messaging your agency on Instagram. Your AI consultant explains your services, answers technical questions naturally, qualifies their requirement, and books a 15-minute consultation only when there is a real fit.',
     stack: ['Custom Web Portal / CRM', 'n8n / Node.js', 'Google Workspace / Notion APIs', 'WhatsApp & Telegram Alerts'],
     limitations: 'Custom pricing and legal SOW terms must always be reviewed and approved by the founder.'
+  },
+  {
+    id: 'tea_plantations',
+    docTopic: 'tea',
+    scale: 'Estate / Processing',
+    name: 'Tea Estates, Plantations & Agro Processing',
+    keywords: /(tea|estate|plantation|coffee|cardamom|pepper|rubber|garden|plucking|withering|auction|தேயிலை|தோட்டம்|തേയില|ചായ|चाय|बगान)/i,
+    operations: 'Field plucking weights, green leaf intake, withering/fermentation/drying batches, auction grade sorting, warehouse stock, and buyer dispatch.',
+    problems: ['Daily field plucking weights delayed in paper muster rolls', 'Lot-level grade & moisture logs disconnected from auction/buyer dispatch', 'Warehouse stock visibility lagging behind factory output'],
+    solutions: [
+      { title: 'Field Plucking & Green Leaf Intake Tracking', what: 'Mobile/WhatsApp daily field weight & division logging', how: 'Supervisors log division-wise green leaf weights directly to a central sheet/dashboard', solves: 'End-of-day paper tally delays', benefit: 'Live daily estate yield visibility' },
+      { title: 'Factory Batch & Grade Inventory', what: 'Lot-wise tea grade sorting & warehouse stock tracking', how: 'Tracks processed lots by grade, bag count, and moisture/QC check before packing', solves: 'Mismatched auction/wholesale stock counts', benefit: 'Accurate grade availability for buyers' },
+      { title: 'Buyer & Auction Dispatch Automation', what: 'Automated lot dispatch updates & invoice/eway prep', how: 'Notifies wholesale buyers and estate managers automatically when lots clear QC and load', solves: 'Manual buyer status calls', benefit: 'Faster wholesale turnaround' },
+      { title: 'Daily Estate Owner Digest', what: 'Automated Telegram/WhatsApp evening summary', how: 'Compiles plucking kg, factory output, and pending dispatches automatically', solves: 'Waiting days for consolidated estate reports', benefit: 'Instant multi-division oversight' }
+    ],
+    story: 'Imagine supervisors across 5 estate divisions logging plucking weights on paper every evening. With a simple mobile-to-sheet workflow, field intake, factory grade output, and buyer dispatch summaries can update one live dashboard automatically.',
+    stack: ['Mobile Forms / WhatsApp', 'Google Sheets / PostgreSQL', 'n8n / Node.js', 'Telegram/WhatsApp Owner Alerts'],
+    limitations: 'Remote estate divisions with weak connectivity need offline-capable form caching or end-of-shift sync.'
+  },
+  {
+    id: 'pharma_electronics_packaging',
+    docTopic: 'general',
+    scale: 'Industrial / SME',
+    name: 'Pharma, Electronics, Packaging & Industrial Manufacturing',
+    keywords: /(pharma|pharmaceutical|medicine|electronics|pcb|hardware|packaging|\bbox\b|carton|corrugated|plastic|industrial|machinery|machine|factory|plant|மருந்து|பேக்கேஜிங்|ഫാർമ|फार्मा|पैकेजिंग)/i,
+    operations: 'BOM & raw material planning, machine/line scheduling, batch/serial QA testing, compliance documentation, B2B dealer orders, and dispatch.',
+    problems: ['BOM shortages stalling assembly or packaging lines', 'Batch/serial traceability scattered across spreadsheets', 'B2B RFQ & quotation follow-ups slipping through email/WhatsApp'],
+    solutions: [
+      { title: 'BOM & Raw Material Low-Stock Alerts', what: 'Automated component/material reorder notifications', how: 'Links incoming B2B orders to BOM quantities and alerts procurement before stock hits threshold', solves: 'Sudden line stoppages', benefit: 'Uninterrupted production runs' },
+      { title: 'Batch & Serial QA Traceability Log', what: 'Digital QA sign-off & certificate/test-log capture', how: 'Technicians log pass/fail checks per batch/serial number into a searchable audit table', solves: 'Slow compliance audits and paper tracebacks', benefit: 'Audit-ready traceability' },
+      { title: 'B2B RFQ & Quotation Follow-Up Automation', what: 'Structured inquiry capture & gentle follow-up reminders', how: 'Captures RFQ specs into CRM/Sheets and reminds sales teams on pending quotes', solves: 'Lost industrial inquiries', benefit: 'Higher RFQ-to-order conversion' },
+      { title: 'Automated Shift & Dispatch Reporting', what: 'Daily machine output, rejection rate & dispatch digest', how: 'Aggregates shift logs into an executive summary for plant heads', solves: 'Delayed morning review meetings', benefit: 'Faster bottleneck resolution' }
+    ],
+    story: 'Imagine an industrial packaging unit where B2B RFQs arrive on WhatsApp and email while raw-material stock lives in separate Excel files. An automation pipeline can log every RFQ, check sheet/material availability, and alert procurement before a line runs dry.',
+    stack: ['n8n / Node.js / Python', 'Google Sheets / PostgreSQL', 'Official WhatsApp/Email APIs', 'CRM & ERP Connectors'],
+    limitations: 'Regulated pharma/medical workflows require strict human QA/regulatory approval; Mithran Automation builds workflow support, not certified GxP validation.'
+  },
+  {
+    id: 'agencies_recruitment_legal',
+    docTopic: 'general',
+    scale: 'Service / B2B',
+    name: 'Marketing Agencies, Recruitment, IT & Legal Services',
+    keywords: /(marketing agency|digital marketing|recruitment|\bhr\b|hiring|staffing|legal|law firm|advocate|it service|software agency|social media|ஏஜென்சி|ഏജൻസി|एजेंसी|भर्ती)/i,
+    operations: 'Inbound lead qualification, candidate/client screening, document collection, campaign/case status updates, and recurring client reporting.',
+    problems: ['High volume of repetitive Instagram/WhatsApp inquiries', 'Manual candidate/client document chasing', 'Hours spent compiling weekly client status reports'],
+    solutions: [
+      { title: 'AI Lead & Candidate Screening Assistant', what: '24/7 Instagram/WhatsApp intake & qualification', how: 'Answers service FAQs, collects role/project requirements, and routes qualified leads to CRM', solves: 'Slow response times and unqualified calls', benefit: 'Higher conversion with less manual screening' },
+      { title: 'Automated Document & Brief Collection', what: 'Structured onboarding checklist & status reminders', how: 'Tracks missing resumes, briefs, or KYC files and sends polite status nudges', solves: 'Endless email/WhatsApp follow-ups', benefit: 'Faster onboarding' },
+      { title: 'Automated Client & Campaign Reporting', what: 'Scheduled weekly performance & milestone digests', how: 'Pulls metrics from Sheets/APIs into clean client-ready summaries', solves: 'Manual Friday reporting overhead', benefit: 'Consistent client transparency' },
+      { title: 'CRM Pipeline & Renewal Alerts', what: 'Centralized deal/case tracker with follow-up triggers', how: 'Logs every touchpoint automatically and alerts owners on stale deals or renewals', solves: 'Forgotten follow-ups', benefit: 'Predictable pipeline management' }
+    ],
+    story: 'Imagine a marketing or recruitment team receiving 50+ DMs a week asking about pricing and timelines. An AI assistant can answer initial questions naturally, collect project/hiring details, update your CRM sheet, and notify your team only when a lead is ready.',
+    stack: ['Official Meta IG/WA APIs', 'Google Gemini', 'n8n / Node.js', 'Google Sheets / Notion / HubSpot'],
+    limitations: 'Legal advice and final hiring/pricing decisions must always remain with qualified professionals.'
   }
 ];
 
-export const SOFTWARE_SERVICES_KB = [
+export const AUTOMATION_PATTERNS_KB = [
   {
-    id: 'websites_ecommerce',
-    name: 'Websites, WordPress & E-Commerce Development',
-    keywords: /(website|web site|wordpress|woocommerce|shopify|landing page|e-commerce|ecommerce|storefront|portfolio site|வெப்சைட்|വെബ്സൈറ്റ്|वेबसाइट)/i,
-    summary: 'High-speed business websites, WordPress/WooCommerce sites, Shopify stores, and custom Next.js/React storefronts.',
-    howItWorks: 'We design mobile-first pages, connect payment gateways/WhatsApp inquiry buttons, set up SEO basics, and link order/form submissions straight into your CRM or Google Sheet.',
-    stack: 'WordPress, WooCommerce, Shopify, HTML/CSS/JS, React/Next.js, Cloud Hosting',
-    scopeNote: 'Exact timeline & cost depend on number of pages, custom design, and payment/shipping integrations — Mithran can review your exact scope on a quick call.'
+    id: 'instagram_whatsapp_automation',
+    name: 'Instagram & Official WhatsApp AI Automation',
+    keywords: /(instagram|insta|ig|dm|comment|reel|whatsapp|wa|meta|messaging|auto reply|auto-reply|bot|chatbot|ai agent|assistant|இன்ஸ்டாகிராம்|வாட்ஸ்அப்|ഇൻസ്റ്റാഗ്രാം|വാട്സ്ആപ്പ്|इंस्टाग्राम|व्हाट्सएप)/i,
+    problem: 'Manual replies to DMs and comments are slow, inquiries get missed after hours, and leads are never logged consistently.',
+    manualProcess: 'Team members open Instagram/WhatsApp manually, type the same answers repeatedly, and forget to copy numbers into Excel.',
+    automatedProcess: 'Official Meta webhooks trigger an AI consultant (Gemini) that remembers context, answers questions naturally in the customer’s language, qualifies requirements, updates Google Sheets/CRM, and notifies the owner on Telegram/WhatsApp.',
+    toolsApis: 'Official Meta Instagram Graph API, WhatsApp Cloud API, Google Gemini API, Node.js / n8n, Google Sheets / Database',
+    inputsRequired: 'Business FAQs, industry/service catalog, official Meta Business verification / WhatsApp Cloud setup.',
+    limitations: 'Meta enforces a 24-hour messaging window for standard automated IG/WA DMs (and 1 private reply per comment within 7 days); outbound WhatsApp templates outside 24h require Meta-approved templates and Meta conversation fees.',
+    costsPermissions: 'Official Meta Business account + Gemini API usage + cloud hosting (Render/VPS) + Meta WhatsApp template charges if sending outbound WA templates.',
+    benefit: '24/7 instant, human-like replies and structured lead capture without spamming.'
   },
   {
-    id: 'custom_apps_crm_erp',
-    name: 'Custom Web Apps, CRM, ERP & Inventory Systems',
-    keywords: /(software|custom app|web app|crm|erp|inventory|billing|pos|tally|zoho|portal|management system|saas|சாப்ட்வேர்|സോഫ്റ്റ്‌വെയർ|सॉफ्टवेयर|सीआरएम)/i,
-    summary: 'Tailored internal web apps, CRM pipelines, inventory & batch trackers, and ERP/accounting integrations.',
-    howItWorks: 'Instead of forcing your team into bloated off-the-shelf tools, we build a clean role-based web system (Sales, Floor, QA, Owner) backed by PostgreSQL/SQL or synced with Tally/Zoho/Sheets.',
-    stack: 'Node.js, Python, React, PostgreSQL/SQLite, REST/GraphQL APIs',
-    scopeNote: 'We inspect your existing billing/ERP export or API capability before committing to deep two-way sync.'
+    id: 'lead_crm_sales_automation',
+    name: 'Lead Generation, CRM & Sales Funnel Automation',
+    keywords: /(lead|leads|crm|sales|funnel|follow up|follow-up|pipeline|inquiry|enquir|conversion|customers|clients|லீட்|വിവരങ്ങൾ|लीड)/i,
+    problem: 'Leads arrive across Instagram, website forms, and WhatsApp, but slip through the cracks without structured follow-up.',
+    manualProcess: 'Sales staff copy-paste inquiries between chats and spreadsheets, losing track of who was contacted or quoted.',
+    automatedProcess: 'Every inquiry from IG, forms, or WhatsApp is automatically normalized into a single CRM/Google Sheet record with stage tracking, owner alerts, and compliant follow-up reminders.',
+    toolsApis: 'Google Sheets API, HubSpot/Zoho/Custom CRM APIs, n8n / Make / Node.js, Telegram/WhatsApp Alerts',
+    inputsRequired: 'Lead stages, qualification criteria, existing CRM/sheet columns.',
+    limitations: 'Automated outreach must respect platform opt-in/consent rules; CRM API access depends on your CRM plan.',
+    costsPermissions: 'CRM API tier (if using paid CRM) or free/low-cost Google Sheets + cloud workflow hosting.',
+    benefit: 'Zero lost leads and clear visibility into every deal stage.'
   },
   {
-    id: 'dashboards_reporting',
-    name: 'Business Dashboards & Automated Reporting',
-    keywords: /(dashboard|report|reporting|analytics|power bi|kpi|summary|chart|excel automation|டேஷ்போர்டு|ഡാഷ്ബോർഡ്|डैशबोर्ड|रिपोर्ट)/i,
-    summary: 'Live owner command dashboards and automated daily/weekly PDF, WhatsApp, or Telegram business reports.',
-    howItWorks: 'Pulls order, stock, production, and receivables data automatically from your sheets, forms, or database into one clean mobile-friendly dashboard.',
-    stack: 'Web Dashboards, Google Sheets Automation, Python Data Pipelines, Telegram/WhatsApp Digests',
-    scopeNote: 'Clean data input habits (or automated capture) ensure dashboard numbers stay reliable.'
+    id: 'n8n_workflow_api_integration',
+    name: 'n8n, Make, Zapier & Custom API Workflow Automation',
+    keywords: /(n8n|make|zapier|workflow|api|webhook|integrate|integration|connect|sync|python|automate|automation|ஆட்டோமேஷன்|ഓട്ടോമേഷൻ|ऑटोमेशन)/i,
+    problem: 'Disconnected tools (billing, sheets, forms, chat, email) force staff to do repetitive copy-paste work.',
+    manualProcess: 'Employees export CSVs from one tool, clean columns in Excel, and upload or message updates manually.',
+    automatedProcess: 'Event-driven triggers (webhooks, new rows, emails, form submissions) run through n8n or Node.js/Python scripts to validate data, transform formats, and sync across connected apps automatically.',
+    toolsApis: 'n8n (self-hosted or cloud), Make, Zapier, Node.js, Python, REST/GraphQL Webhooks',
+    inputsRequired: 'List of current tools, API keys/webhooks, and exact trigger-to-action rules.',
+    limitations: 'Legacy desktop software without APIs or export hooks may require scheduled CSV/email bridge workflows instead of real-time two-way sync.',
+    costsPermissions: 'n8n self-hosted VPS or Make/Zapier subscription + API access on source/target apps.',
+    benefit: 'Eliminates manual data entry and keeps systems synchronized in real time.'
   },
   {
-    id: 'automation_chatbots_api',
-    name: 'AI Chatbots, n8n, WhatsApp, Telegram, Python & APIs',
-    keywords: /(chatbot|ai bot|agent|n8n|make|zapier|whatsapp|telegram|google sheet|api|webhook|python|automation|ஆட்டோமேஷன்|ഓട്ടോമേഷൻ|ऑटोमेशन|चैटबॉट)/i,
-    summary: 'Official Meta Instagram/WhatsApp bots, Gemini/LLM assistants, n8n workflows, Python scripts, and custom API bridges.',
-    howItWorks: 'Connects official webhooks (Instagram, WhatsApp, Forms, Stores) through verified backend logic or n8n into AI reasoning, database memory, Telegram alerts, and Google Sheets.',
-    stack: 'Official Meta Graph API, Google Gemini, n8n, Node.js, Python, REST Webhooks',
-    scopeNote: 'All social automations use authorized official APIs (never risky unofficial scraping).'
+    id: 'document_data_reporting_automation',
+    name: 'Data Processing, Document Extraction & Reporting Automation',
+    keywords: /(excel|google sheet|sheet|report|reporting|pdf|invoice|ocr|document|data entry|dashboard|daily summary|ரிப்போர்ட்|റിപ്പോർട്ട്|रिपोर्ट|एक्सेल)/i,
+    problem: 'Teams spend hours typing invoice/order details from PDFs or chats into Excel and building daily reports.',
+    manualProcess: 'Staff read PDFs/images, type numbers into spreadsheets, and manually compile evening summaries for owners.',
+    automatedProcess: 'AI/OCR + structured parsers extract key fields from incoming orders or documents, validate totals, update Google Sheets/databases, and send automated daily/weekly owner digests.',
+    toolsApis: 'Google Gemini Multimodal / OCR, Google Sheets API, Python / Node.js, Telegram/Email Digests',
+    inputsRequired: 'Sample document/order formats and target spreadsheet/report layout.',
+    limitations: 'Handwritten or blurry scans still require a quick human verification step before final accounting/ERP posting.',
+    costsPermissions: 'Gemini API token usage + Google Workspace/Sheets permissions.',
+    benefit: 'Cuts repetitive data entry time and delivers timely, accurate owner reports.'
   },
   {
-    id: 'cloud_security',
-    name: 'Cloud Hosting, Cybersecurity & Vulnerability Management',
-    keywords: /(cloud|host|hosting|render|aws|vps|docker|security|cyber|cybersecurity|vulnerability|pentest|ssl|backup|பாதுகாப்பு|സെക്യൂരിറ്റി|सिक्योरिटी|क्लाउड)/i,
-    summary: 'Reliable cloud deployments, environment/secret hardening, webhook signature checks, and basic vulnerability review.',
-    howItWorks: 'Sets up automated cloud hosting, HTTPS, HMAC webhook verification, access controls, and regular vulnerability checks for web apps and APIs.',
-    stack: 'Render, AWS/Cloud VPS, Linux, HTTPS/TLS, OWASP Checks',
-    scopeNote: 'For specialized compliance audits or enterprise penetration testing, Mithran reviews your exact infrastructure requirements first before confirming scope.'
+    id: 'ai_support_knowledge_assistant',
+    name: 'AI Customer Support & Knowledge Assistant (RAG)',
+    keywords: /(support|faq|helpdesk|ticket|knowledge|rag|ai assistant|customer service|reply|answer|சப்போர்ட்|സപ്പോർട്ട്|सपोर्ट)/i,
+    problem: 'Support teams answer the same product, policy, and order-status questions hundreds of times a week.',
+    manualProcess: 'Agents search PDFs, price lists, or past chats manually before replying to each customer.',
+    automatedProcess: 'A retrieval-augmented (RAG) Gemini assistant searches only your approved catalog, SOPs, and order status APIs to answer customer questions accurately — and escalates complex or sensitive cases to a human.',
+    toolsApis: 'Google Gemini API, Structured Knowledge Base / Vector or Keyword Retrieval, Human Handoff Hooks',
+    inputsRequired: 'Approved FAQs, product/service docs, and escalation rules.',
+    limitations: 'AI should never invent policies, pricing, or medical/legal advice; sensitive or custom cases must route to human staff.',
+    costsPermissions: 'Gemini API usage + hosting + maintained knowledge base.',
+    benefit: 'Faster, consistent customer answers while freeing staff for high-value cases.'
   }
 ];
+
+export const SECONDARY_SERVICES_KB = [
+  {
+    id: 'websites_ecommerce',
+    name: 'Website & E-Commerce Development (Secondary Service)',
+    keywords: /(website|web site|wordpress|woocommerce|shopify|landing page|e-commerce|ecommerce|storefront|portfolio site|வெப்சைட்|വെബ്സൈറ്റ്|वेबसाइट)/i,
+    summary: 'Business websites, WordPress/WooCommerce sites, Shopify stores, and custom web storefronts.',
+    howItWorks: 'We design mobile-first pages, connect payment gateways and inquiry forms, and link orders/leads directly into your CRM or automation workflows.',
+    stack: 'WordPress, WooCommerce, Shopify, HTML/CSS/JS, React/Next.js, Cloud Hosting',
+    scopeNote: 'Timeline and cost depend on pages, custom features, and payment/shipping integrations — Mithran can review your exact scope personally.'
+  },
+  {
+    id: 'custom_software_mobile',
+    name: 'Custom Software, Web Apps & Mobile Applications (Secondary Service)',
+    keywords: /(software|custom app|web app|mobile app|android|ios|flutter|crm|erp|inventory system|billing software|portal|saas|சாப்ட்வேர்|സോഫ്റ്റ്‌വെയർ|सॉफ्टवेयर)/i,
+    summary: 'Tailored internal web applications, mobile apps, CRM/ERP integrations, and inventory/billing portals.',
+    howItWorks: 'We design role-based applications backed by clean databases and APIs so your operations and automations work together smoothly.',
+    stack: 'Node.js, Python, React, PostgreSQL/SQLite, REST APIs',
+    scopeNote: 'Mithran reviews existing tools, user roles, and integration requirements before confirming scope and delivery timeline.'
+  },
+  {
+    id: 'cloud_cybersecurity',
+    name: 'Cloud Solutions & Cybersecurity Services (Secondary Service)',
+    keywords: /(cloud|host|hosting|render|aws|vps|docker|security|cyber|cybersecurity|vulnerability|pentest|ssl|backup|பாதுகாப்பு|സെക്യൂരിറ്റി|सिक्योरिटी|क्लाउड)/i,
+    summary: 'Cloud deployment, environment/secret hardening, webhook signature verification, and basic vulnerability review.',
+    howItWorks: 'Sets up reliable cloud hosting, HTTPS/TLS, HMAC webhook validation, access controls, and security hygiene checks.',
+    stack: 'Render, AWS/Cloud VPS, Linux, HTTPS/TLS, OWASP Checks',
+    scopeNote: 'For specialized compliance audits or enterprise penetration testing, Mithran reviews your infrastructure requirements first before confirming delivery.'
+  },
+  {
+    id: 'data_analytics_consulting',
+    name: 'Data Analytics, Technical Consulting & Custom Freelancing Projects (Secondary Service)',
+    keywords: /(freelance|freelancing|custom project|consulting|consultant|data analytics|power bi|bi dashboard|audit|unusual|special project|ஃப்ரீலான்ஸ்|ഫ്രീലാൻസ്|फ्रीलांस)/i,
+    summary: 'Custom technical consulting, data analytics dashboards, and specialized freelance engineering requests.',
+    howItWorks: 'We evaluate your exact technical goal, architecture constraints, and integration feasibility, then propose a practical plan.',
+    stack: 'Python, Node.js, SQL, BI Dashboards, Cloud APIs',
+    scopeNote: 'For specialized or non-standard freelance requests, Mithran personally reviews technical feasibility before confirming delivery.'
+  }
+];
+
+export const SOFTWARE_SERVICES_KB = SECONDARY_SERVICES_KB;
+
+function scoreTextMatch(hay, regex, extraText = '') {
+  if (!hay) return 0;
+  let score = 0;
+  const globalRegex = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
+  const matches = hay.match(globalRegex);
+  if (matches) score += matches.length * 3;
+  if (extraText) {
+    const tokens = hay.toLowerCase().split(/\W+/).filter((t) => t.length >= 4);
+    const lowerExtra = extraText.toLowerCase();
+    for (const tok of tokens) {
+      if (lowerExtra.includes(tok)) score += 1;
+    }
+  }
+  return score;
+}
 
 export function detectIndustry(text = '', hint = '') {
   const hay = `${text} ${hint}`.trim();
   if (!hay) return null;
+  let best = null;
+  let bestScore = 0;
   for (const ind of INDUSTRY_KB) {
-    if (ind.keywords.test(hay)) return ind;
+    if (ind.keywords.test(hay)) {
+      const s = scoreTextMatch(hay, ind.keywords, `${ind.name} ${ind.operations}`);
+      if (s > bestScore) {
+        bestScore = s;
+        best = ind;
+      }
+    }
   }
-  return null;
+  return best;
+}
+
+export function detectAutomationPatterns(text = '') {
+  const hay = String(text || '').trim();
+  if (!hay) return [];
+  return AUTOMATION_PATTERNS_KB
+    .map((p) => ({ item: p, score: p.keywords.test(hay) ? scoreTextMatch(hay, p.keywords, `${p.name} ${p.problem}`) : 0 }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 2)
+    .map((x) => x.item);
 }
 
 export function detectSoftwareServices(text = '') {
   const hay = String(text || '').trim();
   if (!hay) return [];
-  return SOFTWARE_SERVICES_KB.filter((s) => s.keywords.test(hay)).slice(0, 3);
+  return SECONDARY_SERVICES_KB.filter((s) => s.keywords.test(hay)).slice(0, 2);
+}
+
+export function retrieveKnowledgeContext(userText = '', lead = {}) {
+  const matchedInd = detectIndustry(userText, lead.industryName || '') || (lead.industryId ? getIndustryById(lead.industryId) : null);
+  const matchedAutomation = detectAutomationPatterns(userText);
+  const matchedSecondary = detectSoftwareServices(userText);
+  return {
+    matchedInd,
+    matchedAutomation,
+    matchedSecondary,
+    matchedSoftware: matchedSecondary
+  };
 }
 
 export function getIndustryById(id) {

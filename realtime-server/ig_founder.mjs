@@ -554,11 +554,12 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const lastAssistant = [...(lead.history || [])].reverse().find((m) => m.role === 'assistant')?.text || '';
 
     // 1. Strip unsolicited WhatsApp asks if already provided, refused, asked previously, or very early in discovery
-    const asksWhatsapp = /(whatsapp\s*number|share\s*your\s*(?:whatsapp|number|phone)|leave\s*your\s*(?:whatsapp|number))/i.test(reply);
+    const askWaRegex = /(?:share\s*your\s*(?:whatsapp|number|phone)|leave\s*your\s*(?:whatsapp|number)|send\s*(?:me\s*)?your\s*(?:whatsapp|number)|what\s*is\s*your\s*(?:whatsapp|number)|drop\s*your\s*(?:whatsapp|number))/i;
+    const asksWhatsapp = askWaRegex.test(reply);
     const alreadyAskedRecently = Boolean(lead.whatsappRequested) && !lead.phoneOrWhatsapp;
     const tooEarlyToAsk = (lead.history || []).length < 2 && !/(contact|call|connect|consult|meet|quote|price|mithran)/i.test(userText);
     if (asksWhatsapp && (lead.phoneOrWhatsapp || lead.whatsappRefused || alreadyAskedRecently || tooEarlyToAsk)) {
-      const lines = reply.split('\n').filter((line) => !/(whatsapp\s*number|share\s*your\s*(?:whatsapp|number|phone)|leave\s*your\s*(?:whatsapp|number))/i.test(line));
+      const lines = reply.split('\n').filter((line) => !askWaRegex.test(line));
       reply = lines.join('\n').trim();
     }
 
@@ -655,6 +656,55 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       };
     }
 
+    // Customer just shared their WhatsApp / phone number -> Thank & confirm Mithran follow-up!
+    const phoneInText = userText.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
+    if (phoneInText) {
+      const num = phoneInText[0];
+      const indLabel = lead.industryName || matchedInd?.name || 'business';
+      const thanksByLang = {
+        ta: `நன்றி! 😊 உங்கள் WhatsApp எண் **${num}** பதிவு செய்யப்பட்டது. உங்கள் **${indLabel}** ஆட்டோமேஷன் தேவைகளைப் பற்றி மித்ரன் விரைவில் WhatsApp-ல் நேரடியாகத் தொடர்பு கொள்வார்.\n\nவேறேனும் சந்தேகம் உள்ளதா, அல்லது இப்போது நிறைவு செய்யலாமா?`,
+        hi: `धन्यवाद! 😊 आपका WhatsApp नंबर **${num}** सेव कर लिया गया है। Mithran जल्द ही आपके **${indLabel}** ऑटोमेशन प्लान पर WhatsApp पर आपसे सीधे जुड़ेंगे।\n\nक्या कोई और सवाल है, या हम अभी के लिए यहीं समाप्त करें?`,
+        ml: `നന്ദി! 😊 നിങ്ങളുടെ WhatsApp നമ്പർ **${num}** സേവ് ചെയ്തിട്ടുണ്ട്. നിങ്ങളുടെ **${indLabel}** ഓട്ടോമേഷൻ ആവശ്യങ്ങളെക്കുറിച്ച് മിത്രൻ ഉടൻ തന്നെ WhatsApp-ൽ നേരിട്ട് ബന്ധപ്പെടുന്നതാണ്.\n\nമറ്റെന്തെങ്കിലും ചോദിക്കാനുണ്ടോ, അതോ ഇപ്പോൾ നിർത്തട്ടെ?`,
+        en: `Thank you! 😊 I've saved your WhatsApp number (**${num}**) along with your **${indLabel}** details. Mithran will connect with you personally on WhatsApp to walk through the best automation plan.\n\nIs there any specific workflow you'd like me to explain here in the meantime, or are we all set for now?`
+      };
+      return {
+        reply: thanksByLang[detectedLang] || thanksByLang.en,
+        language: detectedLang,
+        stage: 'LEAD_CAPTURED',
+        industryId: matchedInd?.id || lead.industryId || null,
+        industryName: matchedInd?.name || lead.industryName || null,
+        suggestedSolutions: lead.suggestedSolutions || [],
+        askedForWhatsapp: false,
+        readyToNotifyFounder: true,
+        tamilSummary: buildTamilOwnerSummary({ ...lead, phoneOrWhatsapp: num }),
+        extracted: { phoneOrWhatsapp: num }
+      };
+    }
+
+    // Graceful Close / Wrap-up when user says thanks / all set / bye / done / no more questions
+    const isClosingIntent = /^(?:thanks|thank you|thx|ok thanks|okay thanks|all set|that'?s all|nothing else|no thanks|no more|wrap up|we are done|done|bye|goodbye|see you|all good|நன்றி|धन्यवाद|നന്ദി)[!., 😊]*$/i.test(userText.trim())
+      || (lead.phoneOrWhatsapp && /^(?:ok|okay|fine|cool|great|no)[!., ]*$/i.test(userText.trim()));
+    if (isClosingIntent) {
+      const closeByLang = {
+        ta: `மிக்க நன்றி! 😊${lead.phoneOrWhatsapp ? ` மித்ரன் உங்கள் WhatsApp-ல் (${lead.phoneOrWhatsapp}) விரைவில் தொடர்பு கொள்வார்.` : ''} எப்போது வேண்டுமானாலும் இங்கே மெசேஜ் செய்யலாம். இனிய நாள்!`,
+        hi: `बहुत धन्यवाद! 😊${lead.phoneOrWhatsapp ? ` Mithran जल्द ही आपके WhatsApp (${lead.phoneOrWhatsapp}) पर संपर्क करेंगे।` : ''} आप कभी भी यहाँ दोबारा मैसेज कर सकते हैं। शुभ दिन!`,
+        ml: `വളരെ നന്ദി! 😊${lead.phoneOrWhatsapp ? ` മിത്രൻ ഉടൻ തന്നെ നിങ്ങളുടെ WhatsApp-ൽ (${lead.phoneOrWhatsapp}) ബന്ധപ്പെടും.` : ''} എപ്പോൾ വേണമെങ്കിലും ഇവിടെ മെസ്സേജ് ചെയ്യാവുന്നതാണ്!`,
+        en: `Thank you so much! 😊${lead.phoneOrWhatsapp ? ` Mithran has your WhatsApp (**${lead.phoneOrWhatsapp}**) and will reach out personally.` : ''} Feel free to message anytime if you'd like to explore more later. Have a great day!`
+      };
+      return {
+        reply: closeByLang[detectedLang] || closeByLang.en,
+        language: detectedLang,
+        stage: lead.phoneOrWhatsapp ? 'LEAD_CAPTURED' : 'CLOSED_COMPLETED',
+        industryId: lead.industryId || null,
+        industryName: lead.industryName || null,
+        suggestedSolutions: lead.suggestedSolutions || [],
+        askedForWhatsapp: false,
+        closed: true,
+        tamilSummary: buildTamilOwnerSummary(lead),
+        extracted: {}
+      };
+    }
+
     // Pricing question
     if (/(price|pricing|cost|budget|charge|fee|how much|rate|quote|விலை|எவ்வளவு|कितना|पैसा|വില)/i.test(userText)) {
       const reply = detectedLang === 'ta'
@@ -724,31 +774,54 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     if (matchedInd) {
       const alreadySharedIndustry = lead.industryId === matchedInd.id && (lead.suggestedSolutions || []).length > 0;
       if (alreadySharedIndustry) {
-        const isManualOrExcel = /(manual|excel|sheet|paper|notebook|register|whatsapp|hand|diary)/i.test(userText);
+        const isManualOrExcel = /(manual|excel|sheet|paper|notebook|register|hand|diary)/i.test(userText);
         const isErpOrBilling = /(tally|zoho|erp|billing|software|pos|sap|portal)/i.test(userText);
         const canInvite = !lead.phoneOrWhatsapp && !lead.whatsappRefused && !lead.whatsappRequested;
+
+        // Match a specific solution/workflow the user just named (e.g., "Daily reporting", "Inventory", "Order intake")
+        const userWords = userText.toLowerCase().split(/\W+/).filter((w) => w.length >= 4);
+        const matchedSol = (matchedInd.solutions || []).find((s) => {
+          const hay = `${s.title} ${s.what} ${s.how}`.toLowerCase();
+          return userWords.some((w) => hay.includes(w));
+        });
+
         let reply = '';
-        if (isManualOrExcel) {
+        if (matchedSol) {
+          reply = [
+            `Great choice — **${matchedSol.title}** is one of the highest-impact automations for **${matchedInd.name}**:`,
+            `• **What it does:** ${matchedSol.what}`,
+            `• **How it works:** ${matchedSol.how}`,
+            `• **Result:** ${matchedSol.benefit} (eliminating ${matchedSol.solves.toLowerCase()}).`,
+            ``,
+            lead.phoneOrWhatsapp
+              ? `I've noted **${matchedSol.title}** as your top priority! Since Mithran already has your WhatsApp (**${lead.phoneOrWhatsapp}**), he'll connect with you personally to plan this out. Let me know if you want to wrap up or ask anything else! 😊`
+              : canInvite
+                ? `If you'd like Mithran to walk you through how we'd set up **${matchedSol.title}** for your team, feel free to share your WhatsApp number — or ask any technical question right here!`
+                : `Would you like to know how this connects to your existing tools, or explore another workflow?`
+          ].join('\n');
+        } else if (isManualOrExcel) {
           reply = `Got it — moving from manual/Excel tracking into automation is actually the fastest win for **${matchedInd.name}**.\n\nWe can keep your team's daily habit super simple (2-tap mobile/WhatsApp updates) while automatically syncing everything into a live Google Sheet/dashboard and sending you an end-of-day summary.\n\nWhich part hurts most right now: incoming orders, stock/batch tracking, or customer follow-ups?`;
         } else if (isErpOrBilling) {
           reply = `That helps! With **${matchedInd.name}** using existing billing/ERP tools, we inspect whether your software supports APIs, webhooks, or scheduled CSV exports before designing a bridge — keeping pricing and final approvals with your team.\n\nIs your current billing software cloud-based or offline on a desktop?`;
         } else if (canInvite) {
           reply = `That makes a lot of sense for **${matchedInd.name}**. Based on what you've shared, we can map out a practical workflow around your daily bottlenecks without disrupting your team.\n\nIf you'd like Mithran to review your exact setup and suggest a clear implementation plan, feel free to share your WhatsApp number — or we can keep exploring specific workflows right here!`;
+        } else if (lead.phoneOrWhatsapp) {
+          reply = `Thanks — I've added that to your **${matchedInd.name}** notes! Mithran already has your WhatsApp (**${lead.phoneOrWhatsapp}**) and will reach out personally to discuss the exact setup. Feel free to say **"done"** to wrap up or ask any other question! 😊`;
         } else {
           reply = `Understood! For **${matchedInd.name}**, which of those workflows (intake, tracking, alerts, or daily reporting) would save your team the most hours right now?`;
         }
         return {
           reply,
           language: detectedLang,
-          stage: canInvite && !isManualOrExcel && !isErpOrBilling ? 'CONTACT_INVITATION' : 'CUSTOMER_ENGAGED',
+          stage: lead.phoneOrWhatsapp ? 'LEAD_CAPTURED' : (canInvite && !isManualOrExcel && !isErpOrBilling && !matchedSol ? 'CONTACT_INVITATION' : 'CUSTOMER_ENGAGED'),
           industryId: matchedInd.id,
           industryName: matchedInd.name,
           suggestedSolutions: lead.suggestedSolutions,
           askedForWhatsapp: Boolean(canInvite && !isManualOrExcel && !isErpOrBilling),
-          tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: matchedInd.name, existingSoftware: isManualOrExcel ? 'Manual / Excel' : isErpOrBilling ? userText.slice(0, 80) : lead.existingSoftware, painPoint: userText.slice(0, 120) }),
+          tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: matchedInd.name, existingSoftware: isManualOrExcel ? 'Manual / Excel' : isErpOrBilling ? userText.slice(0, 80) : lead.existingSoftware, painPoint: matchedSol ? `Priority: ${matchedSol.title}` : userText.slice(0, 120) }),
           extracted: {
             existingSoftware: isManualOrExcel ? 'Manual / Excel' : isErpOrBilling ? userText.slice(0, 60) : null,
-            painPoint: userText.slice(0, 140)
+            painPoint: matchedSol ? `${matchedSol.title} (${userText.slice(0, 80)})` : userText.slice(0, 140)
           }
         };
       }
@@ -1149,6 +1222,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       conversationSummary: ai.conversationSummary || lead.conversationSummary,
       step: nextStage,
       stage: nextStage,
+      closed: Boolean(ai.closed),
+      closedReason: ai.closed ? 'completed_by_user' : null,
       history
     });
 

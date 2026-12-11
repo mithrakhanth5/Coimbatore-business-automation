@@ -662,10 +662,10 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       const num = phoneInText[0];
       const indLabel = lead.industryName || matchedInd?.name || 'business';
       const thanksByLang = {
-        ta: `நன்றி! 😊 உங்கள் WhatsApp எண் **${num}** பதிவு செய்யப்பட்டது. உங்கள் **${indLabel}** ஆட்டோமேஷன் தேவைகளைப் பற்றி மித்ரன் விரைவில் WhatsApp-ல் நேரடியாகத் தொடர்பு கொள்வார்.\n\nவேறேனும் சந்தேகம் உள்ளதா, அல்லது இப்போது நிறைவு செய்யலாமா?`,
-        hi: `धन्यवाद! 😊 आपका WhatsApp नंबर **${num}** सेव कर लिया गया है। Mithran जल्द ही आपके **${indLabel}** ऑटोमेशन प्लान पर WhatsApp पर आपसे सीधे जुड़ेंगे।\n\nक्या कोई और सवाल है, या हम अभी के लिए यहीं समाप्त करें?`,
-        ml: `നന്ദി! 😊 നിങ്ങളുടെ WhatsApp നമ്പർ **${num}** സേവ് ചെയ്തിട്ടുണ്ട്. നിങ്ങളുടെ **${indLabel}** ഓട്ടോമേഷൻ ആവശ്യങ്ങളെക്കുറിച്ച് മിത്രൻ ഉടൻ തന്നെ WhatsApp-ൽ നേരിട്ട് ബന്ധപ്പെടുന്നതാണ്.\n\nമറ്റെന്തെങ്കിലും ചോദിക്കാനുണ്ടോ, അതോ ഇപ്പോൾ നിർത്തട്ടെ?`,
-        en: `Thank you! 😊 I've saved your WhatsApp number (**${num}**) along with your **${indLabel}** details. Mithran will connect with you personally on WhatsApp to walk through the best automation plan.\n\nIs there any specific workflow you'd like me to explain here in the meantime, or are we all set for now?`
+        ta: `நன்றி! 😊 உங்கள் WhatsApp எண் **${num}** பதிவு செய்யப்பட்டது. உங்கள் **${indLabel}** ஆட்டோமேஷன் திட்டத்தை முன்னெடுக்க மித்ரன் விரைவில் WhatsApp-ல் நேரடியாகத் தொடர்பு கொள்வார்!`,
+        hi: `धन्यवाद! 😊 आपका WhatsApp नंबर **${num}** सेव हो गया है। हमारे स्पेशलिस्ट Mithran जल्द ही आपके **${indLabel}** ऑटोमेशन प्लान के लिए WhatsApp पर आपसे जुड़ेंगे!`,
+        ml: `നന്ദി! 😊 നിങ്ങളുടെ WhatsApp നമ്പർ **${num}** സേവ് ചെയ്തിട്ടുണ്ട്. നിങ്ങളുടെ **${indLabel}** ഓട്ടോமேഷനുമായി മുന്നോട്ട് പോകാൻ മിത്രൻ ഉടൻ WhatsApp-ൽ ബന്ധപ്പെടും!`,
+        en: `Thank you! 😊 I've saved your WhatsApp number (**${num}**). Our specialist Mithran will connect with you personally on WhatsApp to take your **${indLabel}** automation forward!`
       };
       return {
         reply: thanksByLang[detectedLang] || thanksByLang.en,
@@ -676,6 +676,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         suggestedSolutions: lead.suggestedSolutions || [],
         askedForWhatsapp: false,
         readyToNotifyFounder: true,
+        closed: true,
         tamilSummary: buildTamilOwnerSummary({ ...lead, phoneOrWhatsapp: num }),
         extracted: { phoneOrWhatsapp: num }
       };
@@ -826,15 +827,15 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         };
       }
 
-      const sols = matchedInd.solutions.slice(0, 4);
+      const sols = matchedInd.solutions.slice(0, 3);
       const reply = [
-        `That's great! There are several practical ways automation can streamline **${matchedInd.name}** operations:`,
-        ...sols.map((s, i) => `**${i + 1}. ${s.title}:** ${s.what}. ${s.how} — solving ${s.solves.toLowerCase()} for ${s.benefit.toLowerCase()}.`),
+        `Yes, we can definitely automate workflows for **${matchedInd.name}**! Here is a simple way it can help:`,
+        ...sols.map((s, i) => `**${i + 1}. ${s.title}:** ${s.what} (${s.benefit.toLowerCase()}).`),
         ``,
-        `${matchedInd.story}`,
+        `**Simple Flow:** Customer/Staff Update → Auto-Saved in Sheet → Instant Alert & Daily Summary to You`,
         ``,
-        `Are you currently managing this manually (in Excel/notebooks) or using any existing software?`
-      ].join('\n\n');
+        `Would you like us to build this for your business? (Yes / No)`
+      ].join('\n');
       return {
         reply,
         language: detectedLang,
@@ -843,6 +844,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         industryName: matchedInd.name,
         suggestedSolutions: sols.map((s) => s.title),
         askedForWhatsapp: false,
+        quickReplies: ['Yes', 'No'],
         tamilSummary: buildTamilOwnerSummary({ ...lead, industryName: matchedInd.name, painPoint: userText.slice(0, 120), suggestedSolutions: sols.map((s) => s.title) }),
         extracted: { painPoint: userText.slice(0, 140) }
       };
@@ -912,18 +914,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `- Priority 2 (Secondary Services): Websites, e-commerce, custom software, mobile apps, cybersecurity, cloud, data analytics, or custom freelance projects are discussed ONLY when the customer specifically asks for them. NEVER push Website vs Software categories, and NEVER say a service is unavailable in a database — evaluate feasibility honestly and offer Mithran's personal review for specialized/unusual requests.`,
       ``,
       `CORE CONSULTATIVE RULES:`,
-      `1. ANSWER FIRST & NATURAL CHATGPT-LIKE STYLE: Directly answer the customer's question with practical workflows and ask only ONE natural follow-up question at a time.`,
-      `2. NO REPETITIVE WHATSAPP ASKS: Never force or repeatedly ask for their WhatsApp number!`,
+      `1. KEEP IT SIMPLE & NATURAL: Talk like Mithran himself chatting warmly with a customer — simple, everyday words, NO complex corporate jargon, and NO repetitive loops! Keep "reply" concise (under 750 chars).`,
+      `2. ASSESS ANY BUSINESS HONESTLY: Customers can mention ANY business (Bakery, street food / push-cart, hospital, garment factory, shop, anything). First tell them clearly whether automation fits their business, then suggest 2–4 simple, practical ideas AND show a simple arrow flow (e.g. "Order on WhatsApp → Saved in Sheet → Daily Summary to You").`,
+      `3. SIMPLE YES / NO STEP: After explaining the flow, ask simply if they'd like to implement this ("Would you like to set this up for your business? Yes / No" and set quickReplies: ["Yes", "No"]).`,
+      `4. SPECIALIST HANDOFF ON "YES": Only AFTER the customer says Yes/Ok (or asks to connect), say clearly: our specialist Mithran handles the deeper build directly — please drop your WhatsApp number here so Mithran can connect with you on WhatsApp.`,
+      `5. CLOSE CLEANLY ON WHATSAPP CAPTURE: Once the customer shares their WhatsApp number, thank them warmly, confirm Mithran will message them on WhatsApp, set "closed": true and "stage": "LEAD_CAPTURED", and DO NOT ask any more looping follow-up questions!`,
       `   - WhatsApp already collected (${lead.phoneOrWhatsapp || 'no'}) -> NEVER ask again.`,
       `   - Customer refused sharing number (${lead.whatsappRefused}) -> Respect it completely and NEVER ask again.`,
-      `   - Already asked previously (${lead.whatsappRequested}) -> Do NOT ask again unless they ask to talk/connect.`,
-      `   - Invite WhatsApp ONLY after understanding requirements & explaining value, or when they ask for a consultation/handoff.`,
       `   - If the customer asks for OUR WhatsApp number, immediately share: ${ourWaDisplay} and https://wa.me/${ourWaDigits}.`,
-      `3. RECOMMEND 4 TO 5 RELEVANT SOLUTIONS: When the customer shares an industry or operational problem, recommend 4 (or 5 when helpful) tailored automation ideas explaining what is automated, how it works, what problem it solves, and the benefit. For simple technical/pricing questions, answer concisely instead of dumping 5 generic ideas.`,
-      `4. STORYTELLING & HONESTY: Use realistic "Imagine your business..." scenarios. Never invent fake past projects, fake testimonials, or fixed price quotes (pricing depends on scope, integrations & complexity). Mention real platform limits (e.g., Meta 24h messaging window, human QA/pricing sign-off) when relevant.`,
-      `5. LANGUAGE RULE: ${lead.languageConfirmed ? `Respond naturally in the customer's confirmed language (${lead.language}). If they explicitly switch languages, switch immediately.` : `Language is not yet confirmed — reply concisely in English to answer their question!`}`,
-      `6. TAMIL OWNER SUMMARY: Always output "tamilSummary" in natural Tamil summarizing what the customer runs, asked for, solutions discussed, current workflow, and next step (for Mithran's Telegram & Google Sheet). Keep "reply" in the customer's language!`,
-      `7. STATE MACHINE: Track stage across NEW_CUSTOMER -> INDUSTRY_IDENTIFIED -> REQUIREMENT_DISCOVERY -> SOLUTION_EXPLANATION -> CUSTOMER_ENGAGED -> CONTACT_INVITATION -> LEAD_CAPTURED -> HUMAN_FOLLOWUP.`,
+      `6. HONESTY: Never invent fake past projects, fake testimonials, or fixed price quotes (pricing depends on scope & integrations). Mention real limits (e.g., Meta 24h window) simply if relevant.`,
+      `7. LANGUAGE RULE: ${lead.languageConfirmed ? `Respond naturally in the customer's confirmed language (${lead.language}). If they explicitly switch languages, switch immediately.` : `Language is not yet confirmed — reply concisely in simple English to answer their question!`}`,
+      `8. TAMIL OWNER SUMMARY: Always output "tamilSummary" in natural Tamil summarizing what the customer runs, asked for, solutions discussed, and next step (for Mithran's Telegram & Google Sheet). Keep "reply" in the customer's language!`,
+      `9. STATE MACHINE: Track stage across NEW_CUSTOMER -> INDUSTRY_IDENTIFIED -> REQUIREMENT_DISCOVERY -> SOLUTION_EXPLANATION -> CUSTOMER_ENGAGED -> CONTACT_INVITATION -> LEAD_CAPTURED -> HUMAN_FOLLOWUP.`,
       ``,
       `DYNAMIC KNOWLEDGE RETRIEVAL (ONLY FOR THIS TURN):`,
       knowledgeSlice.knowledgeText,
@@ -955,6 +957,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       `  "suggestedSolutions": ["up to 5 concise solution names discussed"],`,
       `  "askedForWhatsapp": true|false,`,
       `  "readyToNotifyFounder": true|false,`,
+      `  "closed": true|false,`,
       `  "tamilSummary": "string (concise Tamil summary for Mithran covering industry, requirement, solutions, workflow & next step)",`,
       `  "conversationSummary": "string (1-2 sentence English summary of the conversation so far)",`,
       `  "extracted": {`,
@@ -974,7 +977,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     ].join('\n');
 
     if (cfg.geminiApiKey) {
-      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+      const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
       for (const model of models) {
         try {
           const res = await fetch(

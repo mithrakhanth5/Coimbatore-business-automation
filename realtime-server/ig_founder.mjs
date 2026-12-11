@@ -162,6 +162,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   const sseClients = new Set();
   const recentWebhookEvents = [];
   const processedEventIds = new Set();
+  let lastGeminiStatus = 'not_called';
 
   function pushTrace(evt) {
     recentWebhookEvents.unshift({ at: new Date().toISOString(), ...evt });
@@ -441,23 +442,69 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     }
   }
 
-  async function sendIgDmWithButtons(accountPath, senderId, text, quickReplies = []) {
-    if (Array.isArray(quickReplies) && quickReplies.length > 0) {
-      const qrPayload = quickReplies.slice(0, 6).map((q) => ({
-        content_type: 'text',
-        title: String(q).slice(0, 20),
-        payload: String(q).slice(0, 100)
-      }));
-      const withQr = await callIgGraph(accountPath, {
-        recipient: { id: senderId },
-        message: { text, quick_replies: qrPayload }
-      });
-      if (!withQr?.error) return withQr;
+  function splitDmChunks(text = '', maxLen = 920) {
+    const clean = String(text || '').trim();
+    if (clean.length <= maxLen) return [clean];
+    const paragraphs = clean.split(/\n{2,}/);
+    const chunks = [];
+    let current = '';
+    for (const para of paragraphs) {
+      const candidate = current ? `${current}\n\n${para}` : para;
+      if (candidate.length <= maxLen) {
+        current = candidate;
+      } else {
+        if (current) {
+          chunks.push(current);
+          current = '';
+        }
+        if (para.length <= maxLen) {
+          current = para;
+        } else {
+          // Split long paragraph by lines or words
+          const lines = para.split('\n');
+          for (const line of lines) {
+            const lineCand = current ? `${current}\n${line}` : line;
+            if (lineCand.length <= maxLen) {
+              current = lineCand;
+            } else {
+              if (current) chunks.push(current);
+              current = line.slice(0, maxLen);
+            }
+          }
+        }
+      }
     }
-    return callIgGraph(accountPath, {
-      recipient: { id: senderId },
-      message: { text }
-    });
+    if (current) chunks.push(current);
+    return chunks.length > 0 ? chunks : [clean.slice(0, maxLen)];
+  }
+
+  async function sendIgDmWithButtons(accountPath, senderId, text, quickReplies = []) {
+    const chunks = splitDmChunks(text, 920);
+    let lastRes = null;
+    for (let i = 0; i < chunks.length; i++) {
+      const isLast = i === chunks.length - 1;
+      const chunkText = chunks[i];
+      if (isLast && Array.isArray(quickReplies) && quickReplies.length > 0) {
+        const qrPayload = quickReplies.slice(0, 6).map((q) => ({
+          content_type: 'text',
+          title: String(q).slice(0, 20),
+          payload: String(q).slice(0, 100)
+        }));
+        const withQr = await callIgGraph(accountPath, {
+          recipient: { id: senderId },
+          message: { text: chunkText, quick_replies: qrPayload }
+        });
+        if (!withQr?.error) {
+          lastRes = withQr;
+          continue;
+        }
+      }
+      lastRes = await callIgGraph(accountPath, {
+        recipient: { id: senderId },
+        message: { text: chunkText }
+      });
+    }
+    return lastRes;
   }
 
   function buildDynamicKnowledgeSlice(userText, lead) {
@@ -523,7 +570,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
     // 3. Prevent repeating the exact same message
     if (!reply || reply === lastAssistant.trim()) {
-      reply = `Thanks for sharing that! Could you tell me a bit more about your current workflow (whether you use Excel, billing software, or manual tracking) so I can suggest the most practical automation setup?`;
+      reply = PURE_GREETING_REGEX.test(userText)
+        ? `Welcome back! 😊 How can I help you today${lead.industryName ? ` with your **${lead.industryName}** workflow` : ''}?`
+        : `Got it! Based on what you shared, could you tell me which specific task (like order intake, customer replies, inventory, or reporting) you'd like to automate first so I can map out the exact workflow for you?`;
     }
 
     // 4. Rule 9: If customer asked a substantive question before selecting language, append language choice politely
@@ -546,6 +595,37 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         : (detectLanguageFromText(userText) || 'en');
     const ourWaDisplay = formatFounderWhatsappDisplay(cfg.founderWhatsapp);
     const ourWaLink = `https://wa.me/${cfg.founderWhatsapp.replace(/[^0-9]/g, '')}`;
+
+    // Broad 1-word "Automation" ask without specific industry yet
+    if (/^(?:automation|automate|ai automation|business automation|workflow automation)[!. ]*$/i.test(userText.trim()) && !lead.industryName) {
+      return {
+        reply: `We specialize in AI & Business Process Automation! 😊\n\nTell me what kind of business or industry you run, and which repetitive task slows your team down (like Instagram/WhatsApp replies, order entry, inventory, or daily reporting) — I'll suggest 4–5 tailored automation ideas right away.`,
+        language: detectedLang,
+        stage: 'REQUIREMENT_DISCOVERY',
+        industryId: null,
+        industryName: null,
+        suggestedSolutions: [],
+        askedForWhatsapp: false,
+        tamilSummary: buildTamilOwnerSummary({ ...lead, painPoint: 'Interested in business automation' }),
+        extracted: {}
+      };
+    }
+
+    // Returning user pure greeting
+    if (PURE_GREETING_REGEX.test(userText.trim())) {
+      const ctxNote = lead.industryName ? ` Last time we were discussing **${lead.industryName}** automation.` : '';
+      return {
+        reply: `Welcome back! 😊${ctxNote} What would you like to explore or automate today?`,
+        language: detectedLang,
+        stage: lead.stage || 'REQUIREMENT_DISCOVERY',
+        industryId: lead.industryId,
+        industryName: lead.industryName,
+        suggestedSolutions: lead.suggestedSolutions || [],
+        askedForWhatsapp: false,
+        tamilSummary: buildTamilOwnerSummary(lead),
+        extracted: {}
+      };
+    }
 
     // Direct request for our WhatsApp number
     if (ASK_OUR_WA_REGEX.test(userText)) {
@@ -756,7 +836,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       ``,
       `Respond ONLY with valid JSON:`,
       `{`,
-      `  "reply": "string (natural, helpful, consultant response in customer's language; clear formatting)",`,
+      `  "reply": "string (natural, helpful, consultant response in customer's language; concise & scannable, ideally under 850 characters for Instagram DM)",`,
       `  "language": "en|ta|hi|ml|tanglish|mixed",`,
       `  "stage": "NEW_CUSTOMER|INDUSTRY_IDENTIFIED|REQUIREMENT_DISCOVERY|SOLUTION_EXPLANATION|CUSTOMER_ENGAGED|CONTACT_INVITATION|LEAD_CAPTURED|HUMAN_FOLLOWUP",`,
       `  "industryId": "${matchedInd?.id || lead.industryId || ''}",`,
@@ -783,35 +863,43 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     ].join('\n');
 
     if (cfg.geminiApiKey) {
-      try {
-        const res = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-goog-api-key': cfg.geminiApiKey },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                thinkingConfig: { thinkingBudget: 0 }
-              }
-            }),
-            signal: AbortSignal.timeout(9000)
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+      for (const model of models) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-goog-api-key': cfg.geminiApiKey },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                  responseMimeType: 'application/json'
+                }
+              }),
+              signal: AbortSignal.timeout(9500)
+            }
+          );
+          const data = await res.json();
+          if (!res.ok || data?.error) {
+            lastGeminiStatus = `err:${model}:${res.status}:${data?.error?.message || 'unknown'}`.slice(0, 120);
+            console.error('Gemini API HTTP error:', model, res.status, JSON.stringify(data?.error || data));
+            continue;
           }
-        );
-        const data = await res.json();
-        if (!res.ok || data?.error) {
-          console.error('Gemini API HTTP error:', res.status, JSON.stringify(data?.error || data));
-        }
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.reply) {
-            return validateAndRefineReply(parsed, lead, userText, cfg);
+          let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (raw) {
+            raw = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+            const parsed = JSON.parse(raw);
+            if (parsed?.reply) {
+              lastGeminiStatus = `ok:${model}`;
+              return validateAndRefineReply(parsed, lead, userText, cfg);
+            }
           }
+          lastGeminiStatus = `empty:${model}`;
+        } catch (err) {
+          lastGeminiStatus = `catch:${model}:${err.message}`.slice(0, 120);
+          console.error('Gemini Consultant fallback triggered:', model, err.message);
         }
-      } catch (err) {
-        console.error('Gemini Consultant fallback triggered:', err.message);
       }
     }
 
@@ -1371,6 +1459,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             metaDirectReady: Boolean(cfg.igAccessToken && cfg.igAccountId),
             metaSignatureEnforced: Boolean(cfg.igAppSecret),
             geminiReady: Boolean(cfg.geminiApiKey),
+            geminiLastStatus: lastGeminiStatus,
             telegramReady: Boolean(cfg.founderTelegramChatId),
             googleSheetReady: Boolean(cfg.googleSheetWebhookUrl)
           }

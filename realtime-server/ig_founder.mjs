@@ -474,7 +474,6 @@ export function createIgFounderModule({ rootDir, tgCall }) {
           recoveredFromTelegram: !savedState,
           channel: 'ig_dm'
         });
-        imported++;
       }
       return { ok: true, imported };
     } catch (err) {

@@ -169,7 +169,12 @@ server.listen(PORT, () => {
   const extUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
   if (BOT_TOKEN && extUrl) {
     const wh = `${extUrl}/webhooks/telegram`;
-    tgCall('setWebhook', { url: wh, allowed_updates: ['message', 'callback_query'] })
+    const whSecret = telegramDynamo.getWebhookSecret?.() || '';
+    tgCall('setWebhook', {
+      url: wh,
+      allowed_updates: ['message', 'callback_query'],
+      ...(whSecret ? { secret_token: whSecret } : {})
+    })
       .then((r) => console.log('Telegram Dynamo webhook registered:', wh, r?.ok))
       .catch((e) => console.error('Telegram webhook auto-register failed:', e.message));
   }

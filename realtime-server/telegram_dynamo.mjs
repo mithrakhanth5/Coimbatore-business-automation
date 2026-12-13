@@ -8,6 +8,39 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
   const pendingJobs = new Map();
   let lastDynamoStatus = 'ready';
 
+  function deriveToken(envName, domainTag) {
+    const explicit = (process.env[envName] || '').trim();
+    if (explicit) return explicit;
+    const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    if (!botToken) return '';
+    return crypto.createHmac('sha256', botToken).update(domainTag).digest('hex').slice(0, 48);
+  }
+
+  function getWebhookSecret() {
+    return deriveToken('TELEGRAM_WEBHOOK_SECRET', 'mithran-dynamo-tg-webhook-v1');
+  }
+
+  function getAdminToken() {
+    return deriveToken('DYNAMO_ADMIN_TOKEN', 'mithran-dynamo-admin-v1');
+  }
+
+  function safeEqual(a, b) {
+    const s1 = Buffer.from(String(a || ''), 'utf8');
+    const s2 = Buffer.from(String(b || ''), 'utf8');
+    if (!s1.length || s1.length !== s2.length) return false;
+    return crypto.timingSafeEqual(s1, s2);
+  }
+
+  function isFounderAuthorized({ chatId, fromId, cfg }) {
+    const expected = String(cfg?.founderTelegramChatId || '').trim();
+    if (!expected || chatId == null || String(chatId).trim() === '') return false;
+    if (String(chatId).trim() !== expected) return false;
+    if (!expected.startsWith('-') && fromId != null && String(fromId).trim() !== expected) {
+      return false;
+    }
+    return true;
+  }
+
   function extractUrl(text = '') {
     const m = String(text).match(/https?:\/\/[^\s]+/i);
     return m ? m[0] : '';
@@ -280,9 +313,9 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     return { ok: true, sentCount: sent.length, expiredCount: expired.length, failedCount: failed.length, summaryText: lines.join('\n') };
   }
 
-  async function handleCommandText(text, { chatId, dryRun = false } = {}) {
+  async function handleCommandText(text, { chatId, fromId, dryRun = false } = {}) {
     const cfg = igFounder.getConfig();
-    if (chatId && cfg.founderTelegramChatId && String(chatId) !== String(cfg.founderTelegramChatId)) {
+    if (!isFounderAuthorized({ chatId, fromId, cfg })) {
       return { ok: false, unauthorized: true, replyText: 'Unauthorized Telegram user.' };
     }
 
@@ -471,8 +504,9 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
   async function handleCallbackQuery(cq, { dryRun = false } = {}) {
     const cfg = igFounder.getConfig();
     const chatId = cq.message?.chat?.id;
+    const fromId = cq.from?.id;
     const messageId = cq.message?.message_id;
-    if (chatId && cfg.founderTelegramChatId && String(chatId) !== String(cfg.founderTelegramChatId)) {
+    if (!isFounderAuthorized({ chatId, fromId, cfg })) {
       return { ok: false, unauthorized: true };
     }
 
@@ -581,6 +615,14 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
 
   async function handleRequest(req, res, url, readRawBody) {
     if (req.method === 'POST' && url.pathname === '/webhooks/telegram') {
+      const expectedSecret = getWebhookSecret();
+      if (expectedSecret) {
+        const suppliedSecret = req.headers['x-telegram-bot-api-secret-token'];
+        if (!safeEqual(suppliedSecret, expectedSecret)) {
+          res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Unauthorized webhook' }));
+          return true;
+        }
+      }
       const raw = await readRawBody(req);
       const update = raw ? JSON.parse(raw) : {};
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
@@ -589,13 +631,32 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
           if (update.callback_query) {
             await handleCallbackQuery(update.callback_query);
           } else if (update.message?.text) {
-            await handleCommandText(update.message.text, { chatId: update.message.chat?.id });
+            await handleCommandText(update.message.text, {
+              chatId: update.message.chat?.id,
+              fromId: update.message.from?.id
+            });
           }
         } catch (err) {
           console.error('Telegram Dynamo webhook error:', err.message);
         }
       });
       return true;
+    }
+
+    const isDynamoAdminEndpoint =
+      req.method === 'POST' &&
+      ['/api/dynamo/command', '/api/dynamo/confirm', '/api/dynamo/tick', '/api/dynamo/register-webhook'].includes(url.pathname);
+    if (isDynamoAdminEndpoint) {
+      const expectedAdmin = getAdminToken();
+      if (expectedAdmin) {
+        const authHeader = String(req.headers.authorization || '');
+        const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+        const supplied = String(req.headers['x-dynamo-token'] || bearer || '').trim();
+        if (!safeEqual(supplied, expectedAdmin)) {
+          res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+          return true;
+        }
+      }
     }
 
     if (req.method === 'POST' && url.pathname === '/api/dynamo/command') {
@@ -639,7 +700,12 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       const host = req.headers['x-forwarded-host'] || req.headers.host || '';
       const proto = req.headers['x-forwarded-proto'] || (host.includes('localhost') ? 'http' : 'https');
       const webhookUrl = body.webhookUrl || `${proto}://${host}/webhooks/telegram`;
-      const tgRes = tgCall ? await tgCall('setWebhook', { url: webhookUrl, allowed_updates: ['message', 'callback_query'] }) : { dryRun: true, webhookUrl };
+      const whSecret = getWebhookSecret();
+      const tgRes = tgCall ? await tgCall('setWebhook', {
+        url: webhookUrl,
+        allowed_updates: ['message', 'callback_query'],
+        ...(whSecret ? { secret_token: whSecret } : {})
+      }) : { dryRun: true, webhookUrl };
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: Boolean(tgRes?.ok || tgRes?.dryRun), webhookUrl, telegram: tgRes, lastDynamoStatus }));
       return true;
     }
@@ -647,5 +713,5 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     return false;
   }
 
-  return { handleRequest, handleCommandText, handleCallbackQuery };
+  return { handleRequest, handleCommandText, handleCallbackQuery, getWebhookSecret, getAdminToken };
 }

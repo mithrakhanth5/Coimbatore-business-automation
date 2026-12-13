@@ -1,7 +1,12 @@
 /**
- * Mithran Automations 2.0 — Google Sheet Lead Sync (Upgraded Schema)
- * Upserts existing leads by Lead ID (Column A) without creating duplicate rows.
+ * Mithran Automations 3.0 — Google Sheet Permanent Lead DB & Keep-Alive Sync
+ * - Upserts existing leads by Lead ID (Column A) without creating duplicate rows.
+ * - Stores full compact conversation memory & timestamps in Column P (State JSON)
+ *   so Render wakes up with full lead memory via doGet().
+ * - Includes keepRenderAwake() + 1-click setupKeepAliveTrigger() (every 10 mins).
  */
+
+var RENDER_HEALTH_URL = 'https://rengas-coimbatore-bot.onrender.com/health';
 
 function doPost(e) {
   try {
@@ -21,12 +26,15 @@ function doPost(e) {
       'Contact Consent',
       'Lead Status',
       'Follow-Up Status',
-      'Conversation Summary'
+      'Conversation Summary',
+      'State JSON'
     ];
 
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(headers);
       sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    } else if (sheet.getLastColumn() < headers.length) {
+      sheet.getRange(1, headers.length).setValue('State JSON').setFontWeight('bold');
     }
 
     var data = JSON.parse(e.postData.contents || '{}');
@@ -46,7 +54,8 @@ function doPost(e) {
       data.contactConsent || 'Pending',
       data.leadStatus || data.stage || '',
       data.followUpStatus || '',
-      data.conversationSummary || data.latestMessage || ''
+      data.conversationSummary || data.latestMessage || '',
+      data.stateJson || ''
     ];
 
     // Upsert by Lead ID (Column A) or fallback legacy Column B
@@ -87,7 +96,8 @@ function doGet(e) {
         .createTextOutput(JSON.stringify({ ok: true, leads: [] }))
         .setMimeType(ContentService.MimeType.JSON);
     }
-    var rows = sheet.getRange(2, 1, lastRow - 1, 15).getValues();
+    var numCols = Math.min(16, Math.max(15, sheet.getLastColumn()));
+    var rows = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
     var leads = [];
     for (var i = rows.length - 1; i >= 0; i--) {
       var r = rows[i];
@@ -107,7 +117,8 @@ function doGet(e) {
         contactConsent: String(r[11] || ''),
         stage: String(r[12] || ''),
         followUpStatus: String(r[13] || ''),
-        conversationSummary: String(r[14] || '')
+        conversationSummary: String(r[14] || ''),
+        stateJson: numCols >= 16 ? String(r[15] || '') : ''
       });
     }
     return ContentService
@@ -118,4 +129,29 @@ function doGet(e) {
       .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+/**
+ * Pings Render /health so the free instance stays warm and responsive.
+ */
+function keepRenderAwake() {
+  try {
+    UrlFetchApp.fetch(RENDER_HEALTH_URL, { muteHttpExceptions: true });
+  } catch (err) {
+    // Ignore transient network errors
+  }
+}
+
+/**
+ * Run this function ONCE inside Apps Script editor to install a 10-minute keep-alive trigger.
+ */
+function setupKeepAliveTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'keepRenderAwake') {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger('keepRenderAwake').timeBased().everyMinutes(10).create();
+  keepRenderAwake();
 }

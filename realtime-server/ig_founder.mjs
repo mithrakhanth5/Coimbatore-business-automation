@@ -365,6 +365,27 @@ export function createIgFounderModule({ rootDir, tgCall }) {
             ? `Ticked for Follow-Up (f/u: ${lead.followUpCount || 0})`
             : (lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`),
           conversationSummary: lead.conversationSummary || String(latestMessage || '').slice(0, 240),
+          stateJson: JSON.stringify({
+            businessName: lead.businessName || null,
+            city: lead.city || null,
+            email: lead.email || null,
+            preferredDateTime: lead.preferredDateTime || null,
+            meetRequested: Boolean(lead.meetRequested),
+            language: lead.language || 'en',
+            languageConfirmed: Boolean(lead.languageConfirmed),
+            topic: lead.topic || 'general',
+            industryId: lead.industryId || null,
+            lastUserMessageAt: lead.lastUserMessageAt || lead.updatedAt || null,
+            followUpCount: Number(lead.followUpCount || 0),
+            lastFollowUpAt: lead.lastFollowUpAt || null,
+            followUpSelected: Boolean(lead.followUpSelected),
+            humanTakeover: Boolean(lead.humanTakeover),
+            notifiedFounder: Boolean(lead.notifiedFounder),
+            notifiedWhatsapp: Boolean(lead.notifiedWhatsapp),
+            notifiedEmail: Boolean(lead.notifiedEmail),
+            notifiedInquiry: Boolean(lead.notifiedInquiry),
+            history: Array.isArray(lead.history) ? lead.history.slice(-10) : []
+          }),
           channel: lead.channel,
           latestMessage: String(latestMessage || '').slice(0, 240)
         }),
@@ -398,11 +419,24 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         if (!sid) continue;
         const already = getLeadByIdOrUsername(sid);
         if (already && !already.recoveredFromTelegram) continue;
+        let savedState = null;
+        try {
+          if (row.stateJson) savedState = JSON.parse(String(row.stateJson));
+        } catch {
+          savedState = null;
+        }
         upsertLead(sid, {
           username: String(row.username || sid).replace(/^@/, ''),
           name: row.name || null,
-          language: parseLanguageChoice(row.language) || (String(row.language || '').toLowerCase().includes('ta') ? 'ta' : String(row.language || '').toLowerCase().includes('hi') ? 'hi' : String(row.language || '').toLowerCase().includes('ml') ? 'ml' : 'en'),
-          languageConfirmed: Boolean(row.language && row.language !== 'auto'),
+          businessName: savedState?.businessName || null,
+          city: savedState?.city || null,
+          email: savedState?.email || null,
+          preferredDateTime: savedState?.preferredDateTime || null,
+          meetRequested: Boolean(savedState?.meetRequested),
+          topic: savedState?.topic || 'general',
+          industryId: savedState?.industryId || null,
+          language: savedState?.language || parseLanguageChoice(row.language) || (String(row.language || '').toLowerCase().includes('ta') ? 'ta' : String(row.language || '').toLowerCase().includes('hi') ? 'hi' : String(row.language || '').toLowerCase().includes('ml') ? 'ml' : 'en'),
+          languageConfirmed: savedState?.languageConfirmed ?? Boolean(row.language && row.language !== 'auto'),
           industryName: row.industryName || null,
           painPoint: row.painPoint || null,
           tamilSummary: row.tamilSummary || null,
@@ -412,11 +446,19 @@ export function createIgFounderModule({ rootDir, tgCall }) {
           contactConsent: String(row.contactConsent || '').toLowerCase() === 'yes',
           whatsappRefused: String(row.contactConsent || '').toLowerCase() === 'refused',
           stage: row.stage || 'REQUIREMENT_DISCOVERY',
-          followUpSelected: /ticked/i.test(String(row.followUpStatus || '')),
+          followUpSelected: savedState?.followUpSelected ?? /ticked/i.test(String(row.followUpStatus || '')),
+          followUpCount: Number(savedState?.followUpCount || 0),
+          lastFollowUpAt: savedState?.lastFollowUpAt || null,
+          humanTakeover: Boolean(savedState?.humanTakeover),
+          notifiedFounder: Boolean(savedState?.notifiedFounder),
+          notifiedWhatsapp: Boolean(savedState?.notifiedWhatsapp),
+          notifiedEmail: Boolean(savedState?.notifiedEmail),
+          notifiedInquiry: Boolean(savedState?.notifiedInquiry),
           closed: /^closed/i.test(String(row.followUpStatus || '')),
           conversationSummary: row.conversationSummary || null,
-          lastUserMessageAt: row.updatedAt || null,
-          recoveredFromTelegram: true,
+          lastUserMessageAt: savedState?.lastUserMessageAt || row.updatedAt || null,
+          history: Array.isArray(savedState?.history) ? savedState.history : [],
+          recoveredFromTelegram: !savedState,
           channel: 'ig_dm'
         });
         imported++;

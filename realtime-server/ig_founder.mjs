@@ -331,71 +331,80 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return `இந்த வாடிக்கையாளர் (${lead.name || '@' + lead.username}) ${ind} தொழில் நடத்துகிறார். தேவை: ${reqText}. பரிந்துரைக்கப்பட்ட தீர்வுகள்: ${sols}. ${waText} அடுத்த நடவடிக்கை: Mithran நேரடியாகத் தொடர்பு கொண்டு தேவையைப் பேசவும்.`;
   }
 
-  async function syncLeadToGoogleSheet(lead, latestMessage = '') {
+  const sheetSyncQueues = new Map();
+
+  function syncLeadToGoogleSheet(lead, latestMessage = '') {
     const cfg = getConfig();
-    if (!cfg.googleSheetWebhookUrl) return false;
-    try {
-      const res = await fetch(cfg.googleSheetWebhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          leadId: lead.senderId,
-          updatedAt: lead.updatedAt,
-          senderId: lead.senderId,
-          username: lead.username,
-          name: lead.name || '',
-          businessName: lead.businessName || '',
-          language: LANG_NAMES[lead.language] || lead.language || 'auto',
-          industryName: lead.industryName || '',
-          topic: lead.topic,
-          city: lead.city || '',
-          painPoint: lead.painPoint || '',
-          tamilSummary: buildTamilOwnerSummary(lead),
-          suggestedSolutions: Array.isArray(lead.suggestedSolutions) ? lead.suggestedSolutions.join('; ') : '',
-          existingSoftware: lead.existingSoftware || 'Manual / Unknown',
-          monthlyScale: lead.monthlyScale || '',
-          phoneOrWhatsapp: lead.phoneOrWhatsapp || '',
-          contactConsent: lead.contactConsent ? 'Yes' : (lead.whatsappRefused ? 'Refused' : 'Pending'),
-          email: lead.email || '',
-          preferredDateTime: lead.preferredDateTime || '',
-          meetRequested: lead.meetRequested,
-          leadStatus: lead.stage,
-          stage: lead.stage,
-          followUpStatus: lead.followUpSelected
-            ? `Ticked for Follow-Up (f/u: ${lead.followUpCount || 0})`
-            : (lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`),
-          conversationSummary: lead.conversationSummary || String(latestMessage || '').slice(0, 240),
-          stateJson: JSON.stringify({
-            businessName: lead.businessName || null,
-            city: lead.city || null,
-            email: lead.email || null,
-            preferredDateTime: lead.preferredDateTime || null,
-            meetRequested: Boolean(lead.meetRequested),
-            language: lead.language || 'en',
-            languageConfirmed: Boolean(lead.languageConfirmed),
-            topic: lead.topic || 'general',
-            industryId: lead.industryId || null,
-            lastUserMessageAt: lead.lastUserMessageAt || lead.updatedAt || null,
-            followUpCount: Number(lead.followUpCount || 0),
-            lastFollowUpAt: lead.lastFollowUpAt || null,
-            followUpSelected: Boolean(lead.followUpSelected),
-            humanTakeover: Boolean(lead.humanTakeover),
-            notifiedFounder: Boolean(lead.notifiedFounder),
-            notifiedWhatsapp: Boolean(lead.notifiedWhatsapp),
-            notifiedEmail: Boolean(lead.notifiedEmail),
-            notifiedInquiry: Boolean(lead.notifiedInquiry),
-            history: Array.isArray(lead.history) ? lead.history.slice(-10) : []
+    if (!cfg.googleSheetWebhookUrl) return Promise.resolve(false);
+    const key = String(lead?.senderId || 'default');
+    const run = async () => {
+      try {
+        const res = await fetch(cfg.googleSheetWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            leadId: lead.senderId,
+            updatedAt: lead.updatedAt,
+            senderId: lead.senderId,
+            username: lead.username,
+            name: lead.name || '',
+            businessName: lead.businessName || '',
+            language: LANG_NAMES[lead.language] || lead.language || 'auto',
+            industryName: lead.industryName || '',
+            topic: lead.topic,
+            city: lead.city || '',
+            painPoint: lead.painPoint || '',
+            tamilSummary: buildTamilOwnerSummary(lead),
+            suggestedSolutions: Array.isArray(lead.suggestedSolutions) ? lead.suggestedSolutions.join('; ') : '',
+            existingSoftware: lead.existingSoftware || 'Manual / Unknown',
+            monthlyScale: lead.monthlyScale || '',
+            phoneOrWhatsapp: lead.phoneOrWhatsapp || '',
+            contactConsent: lead.contactConsent ? 'Yes' : (lead.whatsappRefused ? 'Refused' : 'Pending'),
+            email: lead.email || '',
+            preferredDateTime: lead.preferredDateTime || '',
+            meetRequested: lead.meetRequested,
+            leadStatus: lead.stage,
+            stage: lead.stage,
+            followUpStatus: lead.followUpSelected
+              ? `Ticked for Follow-Up (f/u: ${lead.followUpCount || 0})`
+              : (lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`),
+            conversationSummary: lead.conversationSummary || String(latestMessage || '').slice(0, 240),
+            stateJson: JSON.stringify({
+              businessName: lead.businessName || null,
+              city: lead.city || null,
+              email: lead.email || null,
+              preferredDateTime: lead.preferredDateTime || null,
+              meetRequested: Boolean(lead.meetRequested),
+              language: lead.language || 'en',
+              languageConfirmed: Boolean(lead.languageConfirmed),
+              topic: lead.topic || 'general',
+              industryId: lead.industryId || null,
+              lastUserMessageAt: lead.lastUserMessageAt || lead.updatedAt || null,
+              followUpCount: Number(lead.followUpCount || 0),
+              lastFollowUpAt: lead.lastFollowUpAt || null,
+              followUpSelected: Boolean(lead.followUpSelected),
+              humanTakeover: Boolean(lead.humanTakeover),
+              notifiedFounder: Boolean(lead.notifiedFounder),
+              notifiedWhatsapp: Boolean(lead.notifiedWhatsapp),
+              notifiedEmail: Boolean(lead.notifiedEmail),
+              notifiedInquiry: Boolean(lead.notifiedInquiry),
+              history: Array.isArray(lead.history) ? lead.history.slice(-10) : []
+            }),
+            channel: lead.channel,
+            latestMessage: String(latestMessage || '').slice(0, 240)
           }),
-          channel: lead.channel,
-          latestMessage: String(latestMessage || '').slice(0, 240)
-        }),
-        signal: AbortSignal.timeout(6000)
-      });
-      return res.ok;
-    } catch (err) {
-      console.error('Google Sheet sync error:', err.message);
-      return false;
-    }
+          signal: AbortSignal.timeout(8000)
+        });
+        return res.ok;
+      } catch (err) {
+        console.error('Google Sheet sync error:', err.message);
+        return false;
+      }
+    };
+    const prev = sheetSyncQueues.get(key) || Promise.resolve(false);
+    const next = prev.then(run, run);
+    sheetSyncQueues.set(key, next);
+    return next;
   }
 
   async function hydrateFromGoogleSheet({ force = false } = {}) {
@@ -414,11 +423,15 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       const data = await res.json();
       if (!data?.ok || !Array.isArray(data.leads)) return { ok: false, reason: 'invalid_payload' };
       let imported = 0;
-      for (const row of data.leads) {
+      const importedIds = new Set();
+      const sortedRows = [...data.leads].sort((a, b) => (Date.parse(a.updatedAt || 0) || 0) - (Date.parse(b.updatedAt || 0) || 0));
+      for (const row of sortedRows) {
         const sid = String(row.leadId || row.senderId || '').trim();
         if (!sid) continue;
         const already = getLeadByIdOrUsername(sid);
-        if (already && !already.recoveredFromTelegram) continue;
+        if (already && !already.recoveredFromTelegram && !importedIds.has(sid)) continue;
+        if (!importedIds.has(sid)) imported++;
+        importedIds.add(sid);
         let savedState = null;
         try {
           if (row.stateJson) savedState = JSON.parse(String(row.stateJson));

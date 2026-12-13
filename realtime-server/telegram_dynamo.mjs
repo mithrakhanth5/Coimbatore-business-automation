@@ -13,6 +13,70 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     return m ? m[0] : '';
   }
 
+  function mapTelegramLanguage(raw = '') {
+    const low = String(raw || '').toLowerCase();
+    if (/tamil|தமிழ்/.test(low)) return 'ta';
+    if (/hindi|हिंदी/.test(low)) return 'hi';
+    if (/malayalam|മലയാളം/.test(low)) return 'ml';
+    if (/tanglish/.test(low)) return 'tanglish';
+    return 'en';
+  }
+
+  function recoverLeadFromTelegramAlert(senderId, messageText = '') {
+    const cleanId = String(senderId || '').trim();
+    if (!cleanId) return null;
+    const text = String(messageText || '');
+    const pick = (re) => {
+      const m = text.match(re);
+      return m ? m[1].trim() : '';
+    };
+
+    const igHandle = pick(/Instagram:\s*@?([A-Za-z0-9_.]+)/i)
+      || (text.match(/@([A-Za-z0-9_.]+)/) || [])[1]
+      || `ig_user_${cleanId.slice(-6)}`;
+    const customer = pick(/Customer:\s*([^\n]+)/i);
+    const companyRaw = pick(/Company:\s*([^\n]+)/i);
+    const company = companyRaw && !/^pending$/i.test(companyRaw) ? companyRaw.replace(/\s*\([^)]+\)\s*$/, '').trim() : null;
+    const langRaw = pick(/Language:\s*([^\n]+)/i);
+    const industry = pick(/Industry:\s*([^\n]+)/i);
+    const requirement = pick(/Requirement:\s*([^\n]+)/i);
+    const waRaw = pick(/WhatsApp:\s*([^\n(]+)/i);
+    const waDigits = waRaw && !/not shared/i.test(waRaw) ? waRaw.replace(/[^0-9+]/g, '') : '';
+    const emailRaw = pick(/Email(?:\s*\(Google Meet\))?:\s*([^\s(\n]+)/i);
+
+    return igFounder.upsertLead(cleanId, {
+      username: igHandle,
+      name: customer && customer.toLowerCase() !== igHandle.toLowerCase() ? customer : null,
+      businessName: company,
+      language: mapTelegramLanguage(langRaw),
+      languageConfirmed: Boolean(langRaw),
+      industryName: industry || null,
+      painPoint: requirement && !/exploring automation/i.test(requirement) ? requirement : null,
+      phoneOrWhatsapp: waDigits.length >= 10 ? waDigits : null,
+      contactConsent: waDigits.length >= 10,
+      email: emailRaw && emailRaw.includes('@') ? emailRaw : null,
+      stage: waDigits.length >= 10 ? 'LEAD_CAPTURED' : 'REQUIREMENT_DISCOVERY',
+      lastUserMessageAt: null,
+      recoveredFromTelegram: true,
+      notifiedInquiry: true,
+      channel: 'ig_dm'
+    });
+  }
+
+  async function findOrRecoverLead(ref, cq = null) {
+    let lead = igFounder.getLeadByIdOrUsername(ref);
+    if (!lead && typeof igFounder.hydrateFromGoogleSheet === 'function') {
+      await igFounder.hydrateFromGoogleSheet();
+      lead = igFounder.getLeadByIdOrUsername(ref);
+    }
+    const msgText = cq?.message?.text || cq?.message?.caption || '';
+    const isRealTgTap = Boolean(cq?.id && !String(cq.id).startsWith('api_'));
+    if (!lead && (msgText || isRealTgTap)) {
+      lead = recoverLeadFromTelegramAlert(ref, msgText);
+    }
+    return lead;
+  }
+
   function formatLeadLine(l, i, igFounderApi) {
     const within24 = igFounderApi.isWithinMeta24h(l);
     const winTag = within24 ? '🟢 24h' : '🟡 >24h';
@@ -222,7 +286,11 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       return { ok: false, unauthorized: true, replyText: 'Unauthorized Telegram user.' };
     }
 
-    const allLeads = igFounder.getLeads();
+    let allLeads = igFounder.getLeads();
+    if (allLeads.length === 0 && typeof igFounder.hydrateFromGoogleSheet === 'function') {
+      await igFounder.hydrateFromGoogleSheet();
+      allLeads = igFounder.getLeads();
+    }
     const cmd = await parseDynamoInstructionWithAI(text, allLeads, cfg);
     const targetChatId = chatId || cfg.founderTelegramChatId;
 
@@ -430,7 +498,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     }
 
     if (kind === 'tick') {
-      const lead = igFounder.getLeadByIdOrUsername(arg);
+      const lead = await findOrRecoverLead(arg, cq);
       if (!lead) {
         await answer('Lead not found');
         return { ok: false, error: 'Lead not found' };
@@ -466,7 +534,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     }
 
     if (kind === 'fu1') {
-      const lead = igFounder.getLeadByIdOrUsername(arg);
+      const lead = await findOrRecoverLead(arg, cq);
       if (!lead) {
         await answer('Lead not found');
         return { ok: false, error: 'Lead not found' };
@@ -554,7 +622,11 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     if (req.method === 'POST' && url.pathname === '/api/dynamo/tick') {
       const raw = await readRawBody(req);
       const body = raw ? JSON.parse(raw) : {};
-      const out = await handleCallbackQuery({ id: 'api_tick', data: `dynamo:tick:${body.senderId || body.username || ''}`, message: { chat: { id: body.chatId } } }, {
+      const out = await handleCallbackQuery({
+        id: 'api_tick',
+        data: `dynamo:tick:${body.senderId || body.username || ''}`,
+        message: { chat: { id: body.chatId }, text: body.messageText || '' }
+      }, {
         dryRun: body.dryRun !== false
       });
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out));

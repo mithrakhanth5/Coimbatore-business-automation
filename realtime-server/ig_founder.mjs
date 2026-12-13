@@ -102,6 +102,7 @@ function readLeadsDb(leadsPath) {
 }
 
 function writeLeadsDb(leadsPath, db) {
+  fs.mkdirSync(path.dirname(leadsPath), { recursive: true });
   fs.writeFileSync(leadsPath, JSON.stringify(db, null, 2) + '\n');
 }
 
@@ -257,6 +258,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         notifiedFounder: false,
         notifiedWhatsapp: false,
         notifiedEmail: false,
+        notifiedInquiry: false,
+        recoveredFromTelegram: false,
         createdAt: now,
         updatedAt: now,
         history: []
@@ -371,6 +374,56 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     } catch (err) {
       console.error('Google Sheet sync error:', err.message);
       return false;
+    }
+  }
+
+  async function hydrateFromGoogleSheet({ force = false } = {}) {
+    const cfg = getConfig();
+    if (!cfg.googleSheetWebhookUrl) return { ok: false, reason: 'no_webhook' };
+    const existing = getLeads();
+    if (!force && existing.length > 0) return { ok: true, skipped: true, count: existing.length };
+    try {
+      const sep = cfg.googleSheetWebhookUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${cfg.googleSheetWebhookUrl}${sep}action=list`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(6000)
+      });
+      const ct = String(res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !ct.includes('json')) return { ok: false, reason: 'non_json_response' };
+      const data = await res.json();
+      if (!data?.ok || !Array.isArray(data.leads)) return { ok: false, reason: 'invalid_payload' };
+      let imported = 0;
+      for (const row of data.leads) {
+        const sid = String(row.leadId || row.senderId || '').trim();
+        if (!sid) continue;
+        const already = getLeadByIdOrUsername(sid);
+        if (already && !already.recoveredFromTelegram) continue;
+        upsertLead(sid, {
+          username: String(row.username || sid).replace(/^@/, ''),
+          name: row.name || null,
+          language: parseLanguageChoice(row.language) || (String(row.language || '').toLowerCase().includes('ta') ? 'ta' : String(row.language || '').toLowerCase().includes('hi') ? 'hi' : String(row.language || '').toLowerCase().includes('ml') ? 'ml' : 'en'),
+          languageConfirmed: Boolean(row.language && row.language !== 'auto'),
+          industryName: row.industryName || null,
+          painPoint: row.painPoint || null,
+          tamilSummary: row.tamilSummary || null,
+          suggestedSolutions: row.suggestedSolutions ? String(row.suggestedSolutions).split(/;\s*/).filter(Boolean) : [],
+          existingSoftware: row.existingSoftware || null,
+          phoneOrWhatsapp: row.phoneOrWhatsapp || null,
+          contactConsent: String(row.contactConsent || '').toLowerCase() === 'yes',
+          whatsappRefused: String(row.contactConsent || '').toLowerCase() === 'refused',
+          stage: row.stage || 'REQUIREMENT_DISCOVERY',
+          followUpSelected: /ticked/i.test(String(row.followUpStatus || '')),
+          closed: /^closed/i.test(String(row.followUpStatus || '')),
+          conversationSummary: row.conversationSummary || null,
+          lastUserMessageAt: row.updatedAt || null,
+          recoveredFromTelegram: true,
+          channel: 'ig_dm'
+        });
+        imported++;
+      }
+      return { ok: true, imported };
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
   }
 
@@ -1308,7 +1361,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       history
     });
 
-    // Notify founder on Telegram ONLY once per WhatsApp capture, Email/Meet capture, or Human Handoff (prevent duplicate alerts!)
+    // Notify founder on Telegram ONLY once per WhatsApp capture, Email/Meet capture, Human Handoff, or Halfway Inquiry!
     if (updatedPhone && !lead.notifiedWhatsapp) {
       const sent = await notifyFounderOnTelegram(lead, text, 'NEW LEAD');
       if (sent) lead = upsertLead(senderId, { notifiedFounder: true, notifiedWhatsapp: true });
@@ -1318,6 +1371,16 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     } else if ((askedHuman || lead.humanTakeover) && !lead.notifiedFounder) {
       const sent = await notifyFounderOnTelegram(lead, text, 'HUMAN HANDOFF REQUESTED');
       if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+    } else if (
+      (channel === 'ig_dm' || channel === 'ig_comment') &&
+      !updatedPhone &&
+      !updatedEmail &&
+      !lead.notifiedInquiry &&
+      !lead.notifiedFounder &&
+      (finalIndustryName || nextStage === 'SOLUTION_EXPLANATION' || nextStage === 'CONTACT_INVITATION')
+    ) {
+      const sent = await notifyFounderOnTelegram(lead, text, 'NEW INQUIRY (HALFWAY)');
+      if (sent) lead = upsertLead(senderId, { notifiedInquiry: true });
     }
 
     syncLeadToGoogleSheet(lead, text);
@@ -1699,6 +1762,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   }
 
   function isWithinMeta24h(lead, nowMs = Date.now()) {
+    if (lead?.recoveredFromTelegram && !lead?.lastUserMessageAt) return true;
     const lastMs = Date.parse(lead?.lastUserMessageAt || lead?.createdAt || 0);
     if (!lastMs) return false;
     return nowMs - lastMs <= 24 * 60 * 60 * 1000;
@@ -1729,7 +1793,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
 
     let graphRes = null;
     if (!dryRun) {
-      if (!within24h && cfg.igAccessToken) {
+      if (!within24h && !lead.recoveredFromTelegram && cfg.igAccessToken) {
         return {
           ok: false,
           expired24h: true,
@@ -1774,6 +1838,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     sendManualDynamoDm,
     buildWaLaunchUrl,
     syncLeadToGoogleSheet,
+    hydrateFromGoogleSheet,
     getConfig,
     pushTrace
   };

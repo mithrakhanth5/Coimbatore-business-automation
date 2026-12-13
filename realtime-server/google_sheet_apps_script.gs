@@ -77,3 +77,45 @@ function doPost(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 }
+
+function doGet(e) {
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    var lastRow = sheet.getLastRow();
+    if (lastRow <= 1) {
+      return ContentService
+        .createTextOutput(JSON.stringify({ ok: true, leads: [] }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    var rows = sheet.getRange(2, 1, lastRow - 1, 15).getValues();
+    var leads = [];
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var r = rows[i];
+      if (!r[0]) continue;
+      leads.push({
+        leadId: String(r[0]),
+        updatedAt: String(r[1] || ''),
+        username: String(r[2] || ''),
+        name: String(r[3] || ''),
+        language: String(r[4] || ''),
+        industryName: String(r[5] || ''),
+        painPoint: String(r[6] || ''),
+        tamilSummary: String(r[7] || ''),
+        suggestedSolutions: String(r[8] || ''),
+        existingSoftware: String(r[9] || ''),
+        phoneOrWhatsapp: String(r[10] || ''),
+        contactConsent: String(r[11] || ''),
+        stage: String(r[12] || ''),
+        followUpStatus: String(r[13] || ''),
+        conversationSummary: String(r[14] || '')
+      });
+    }
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, leads: leads }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}

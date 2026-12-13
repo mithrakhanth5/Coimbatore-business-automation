@@ -165,6 +165,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Mithran Automation Server running at http://localhost:${PORT}`);
+  igFounder.hydrateFromGoogleSheet?.().catch(() => {});
   const extUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
   if (BOT_TOKEN && extUrl) {
     const wh = `${extUrl}/webhooks/telegram`;

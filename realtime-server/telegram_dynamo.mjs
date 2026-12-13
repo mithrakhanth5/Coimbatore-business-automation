@@ -110,13 +110,17 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     return lead;
   }
 
+  function escMd(str = '') {
+    return String(str || '').replace(/([_*`\[])/g, '\\$1');
+  }
+
   function formatLeadLine(l, i, igFounderApi) {
     const within24 = igFounderApi.isWithinMeta24h(l);
     const winTag = within24 ? '🟢 24h' : '🟡 >24h';
     const tickTag = l.followUpSelected ? '☑️ Ticked' : '○';
-    const contact = l.phoneOrWhatsapp ? `📱 ${l.phoneOrWhatsapp}` : (l.email ? `✉️ ${l.email}` : 'No contact yet');
-    const biz = l.industryName || l.topic || 'General';
-    return `${i + 1}. @${l.username} (${l.stage}) • ${biz}\n   ${tickTag} | ${winTag} | ${contact}`;
+    const contact = l.phoneOrWhatsapp ? `📱 ${escMd(l.phoneOrWhatsapp)}` : (l.email ? `✉️ ${escMd(l.email)}` : 'No contact yet');
+    const biz = escMd(l.industryName || l.topic || 'General');
+    return `${i + 1}. @${escMd(l.username)} (${escMd(l.stage)}) • ${biz}\n   ${tickTag} | ${winTag} | ${contact}`;
   }
 
   function deterministicParseCommand(text = '') {
@@ -124,30 +128,30 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     const low = t.toLowerCase();
 
     // 1. Explicit slash commands take highest priority
-    if (/^\/?(?:start|help|dynamo|menu)\b/i.test(low)) return { action: 'HELP' };
+    if (/^\/?(?:start|help|dynamo|menu)(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'HELP' };
 
-    const dmSlash = t.match(/^\/dm\s+@?([A-Za-z0-9_.]+)\s+([\s\S]+)$/i);
+    const dmSlash = t.match(/^\/dm(?:@[A-Za-z0-9_]+)?\s+@?([A-Za-z0-9_.]+)\s+([\s\S]+)$/i);
     if (dmSlash) {
       return { action: 'DM_ONE', targetUsername: dmSlash[1], messageText: dmSlash[2].trim() };
     }
 
-    const tickSlash = t.match(/^\/(tick|untick)\s+@?([A-Za-z0-9_.]+)/i);
+    const tickSlash = t.match(/^\/(tick|untick)(?:@[A-Za-z0-9_]+)?\s+@?([A-Za-z0-9_.]+)/i);
     if (tickSlash) {
       return { action: tickSlash[1].toLowerCase() === 'tick' ? 'TICK_LEAD' : 'UNTICK_LEAD', targetUsername: tickSlash[2] };
     }
 
-    if (/^\/broadcast\s+([\s\S]+)$/i.test(t)) {
-      const m = t.match(/^\/broadcast\s+([\s\S]+)$/i);
+    if (/^\/broadcast(?:@[A-Za-z0-9_]+)?\s+([\s\S]+)$/i.test(t)) {
+      const m = t.match(/^\/broadcast(?:@[A-Za-z0-9_]+)?\s+([\s\S]+)$/i);
       return { action: 'BROADCAST_ALL', messageText: m[1].trim() };
     }
 
-    if (/^\/followup!?$/i.test(t)) {
+    if (/^\/followup(?:@[A-Za-z0-9_]+)?!?$/i.test(t)) {
       return { action: 'FOLLOWUP_TICKED', immediate: t.endsWith('!') };
     }
 
-    if (/^\/?(?:pending|incomplete)\b/i.test(low)) return { action: 'LIST_PENDING' };
-    if (/^\/?leads\b/i.test(low)) return { action: 'LIST_LEADS' };
-    if (/^\/?ticked\b/i.test(low)) return { action: 'LIST_TICKED' };
+    if (/^\/?(?:pending|incomplete)(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_PENDING' };
+    if (/^\/?leads(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_LEADS' };
+    if (/^\/?ticked(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_TICKED' };
 
     // 2. Natural-language @mention commands (tick / untick / DM one)
     const mention = t.match(/@([A-Za-z0-9_.]+)/);
@@ -303,11 +307,11 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       lines.push('', `*Expired >24h Leads (Meta blocks auto/API IG DMs >24h):*`);
       for (const item of expired.slice(0, 5)) {
         const wa = item.waLaunch ? ` → [WhatsApp](${item.waLaunch.waUrl})` : ' (No WA yet — reply manually on IG)';
-        lines.push(`• @${item.lead.username}${wa}`);
+        lines.push(`• @${escMd(item.lead.username)}${wa}`);
       }
     }
     if (failed.length > 0) {
-      lines.push('', `*Errors:* ${failed.map((f) => `@${f.lead.username}: ${f.error}`).slice(0, 3).join('; ')}`);
+      lines.push('', `*Errors:* ${failed.map((f) => `@${escMd(f.lead.username)}: ${escMd(f.error)}`).slice(0, 3).join('; ')}`);
     }
 
     return { ok: true, sentCount: sent.length, expiredCount: expired.length, failedCount: failed.length, summaryText: lines.join('\n') };
@@ -316,6 +320,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
   async function handleCommandText(text, { chatId, fromId, dryRun = false } = {}) {
     const cfg = igFounder.getConfig();
     if (!isFounderAuthorized({ chatId, fromId, cfg })) {
+      console.warn('[Dynamo] Unauthorized command rejected');
       return { ok: false, unauthorized: true, replyText: 'Unauthorized Telegram user.' };
     }
 
@@ -413,8 +418,8 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       const updated = igFounder.upsertLead(lead.senderId, { followUpSelected: nextTick });
       igFounder.syncLeadToGoogleSheet(updated, nextTick ? '[Ticked via Dynamo]' : '[Unticked via Dynamo]');
       const msg = nextTick
-        ? `✅ Marked *@${updated.username}* for follow-up! Use \`/followup\` whenever you're ready to send.`
-        : `⭕ Unmarked *@${updated.username}* from follow-up list.`;
+        ? `✅ Marked *@${escMd(updated.username)}* for follow-up! Use \`/followup\` whenever you're ready to send.`
+        : `⭕ Unmarked *@${escMd(updated.username)}* from follow-up list.`;
       await sendTg(msg);
       return { ok: true, action: cmd.action, lead: updated, replyText: msg };
     }
@@ -428,8 +433,8 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       }
       const res = await igFounder.sendManualDynamoDm(lead.senderId, cmd.messageText, { tag: 'dynamo_manual_dm', dryRun });
       const msg = res.ok
-        ? `✅ *Sent on Instagram DM to @${lead.username}:*\n"${cmd.messageText}"\n_(Live automation remains active if they reply.)_`
-        : `⚠️ *Could not send IG DM to @${lead.username}:* ${res.error}${res.waLaunch ? `\n👉 [Send on WhatsApp instead](${res.waLaunch.waUrl})` : ''}`;
+        ? `✅ *Sent on Instagram DM to @${escMd(lead.username)}:*\n"${escMd(cmd.messageText)}"\n_(Live automation remains active if they reply.)_`
+        : `⚠️ *Could not send IG DM to @${escMd(lead.username)}:* ${escMd(res.error)}${res.waLaunch ? `\n👉 [Send on WhatsApp instead](${res.waLaunch.waUrl})` : ''}`;
       await sendTg(msg);
       return { ...res, action: cmd.action, replyText: msg };
     }
@@ -578,8 +583,8 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       await answer(res.ok ? `📩 Sent follow-up to @${lead.username}` : `⏳ ${res.error}`);
       if (!dryRun && tgCall && chatId) {
         const receipt = res.ok
-          ? `📩 *Follow-up sent to @${lead.username}* on Instagram DM!`
-          : `⏳ *@${lead.username}:* ${res.error}${res.waLaunch ? `\n👉 [Open WhatsApp Follow-Up](${res.waLaunch.waUrl})` : ''}`;
+          ? `📩 *Follow-up sent to @${escMd(lead.username)}* on Instagram DM!`
+          : `⏳ *@${escMd(lead.username)}:* ${escMd(res.error)}${res.waLaunch ? `\n👉 [Open WhatsApp Follow-Up](${res.waLaunch.waUrl})` : ''}`;
         await tgCall('sendMessage', { chat_id: chatId, text: receipt, parse_mode: 'Markdown', disable_web_page_preview: true });
       }
       return { ...res, action: 'fu1' };
@@ -619,12 +624,14 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       if (expectedSecret) {
         const suppliedSecret = req.headers['x-telegram-bot-api-secret-token'];
         if (!safeEqual(suppliedSecret, expectedSecret)) {
+          console.warn('[Dynamo Webhook] Rejected invalid/missing secret_token header');
           res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Unauthorized webhook' }));
           return true;
         }
       }
       const raw = await readRawBody(req);
       const update = raw ? JSON.parse(raw) : {};
+      console.log('[Dynamo Webhook] Received:', update.callback_query ? 'callback_query' : (update.message?.text ? 'message' : 'other'));
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
       setImmediate(async () => {
         try {

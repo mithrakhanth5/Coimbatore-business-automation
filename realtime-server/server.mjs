@@ -40,7 +40,22 @@ async function tgCall(method, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000)
   });
-  return res.json();
+  const data = await res.json();
+  if (!data?.ok) {
+    console.error(`Telegram API error (${method}):`, data?.error_code, data?.description);
+    if (method === 'sendMessage' && body?.parse_mode) {
+      const plainBody = { ...body };
+      delete plainBody.parse_mode;
+      const retryRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(plainBody),
+        signal: AbortSignal.timeout(8000)
+      });
+      return retryRes.json();
+    }
+  }
+  return data;
 }
 
 function readRawBody(req) {

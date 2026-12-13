@@ -502,27 +502,28 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       : '1. Workflow Automation Consultation';
     const tamilSum = buildTamilOwnerSummary(lead);
     const waLaunch = buildWaLaunchUrl(lead);
+    const escMd = (s = '') => String(s || '').replace(/([_*`\[])/g, '\\$1');
     const summary = [
-      `*${reason} — MITHRAN AUTOMATION*`,
+      `*${escMd(reason)} — MITHRAN AUTOMATION*`,
       ``,
-      `*Customer:* ${lead.name || lead.username}`,
-      `*Instagram:* @${lead.username}`,
-      `*Company:* ${lead.businessName || 'Pending'}${lead.city ? ` (${lead.city})` : ''}`,
-      `*Language:* ${LANG_NAMES[lead.language] || lead.language}`,
-      `*Industry:* ${lead.industryName || (DOC_CATALOG[lead.topic] || DOC_CATALOG.general).title}`,
-      `*Requirement:* ${lead.painPoint || 'Exploring automation / software solutions'}`,
-      `*Current Workflow:* ${lead.existingSoftware || 'Not specified yet'}`,
+      `*Customer:* ${escMd(lead.name || lead.username)}`,
+      `*Instagram:* @${escMd(lead.username)}`,
+      `*Company:* ${escMd(lead.businessName || 'Pending')}${lead.city ? ` (${escMd(lead.city)})` : ''}`,
+      `*Language:* ${escMd(LANG_NAMES[lead.language] || lead.language)}`,
+      `*Industry:* ${escMd(lead.industryName || (DOC_CATALOG[lead.topic] || DOC_CATALOG.general).title)}`,
+      `*Requirement:* ${escMd(lead.painPoint || 'Exploring automation / software solutions')}`,
+      `*Current Workflow:* ${escMd(lead.existingSoftware || 'Not specified yet')}`,
       ``,
       `*Suggested Solutions:*`,
-      sols,
+      escMd(sols),
       ``,
-      `*WhatsApp:* ${lead.phoneOrWhatsapp || 'Not shared'}${waLaunch ? ` (https://wa.me/${waLaunch.waDigits})` : ''}`,
-      lead.email ? `*Email (Google Meet):* ${lead.email} (${lead.preferredDateTime || 'Flexible'})` : null,
+      `*WhatsApp:* ${escMd(lead.phoneOrWhatsapp || 'Not shared')}${waLaunch ? ` (https://wa.me/${waLaunch.waDigits})` : ''}`,
+      lead.email ? `*Email (Google Meet):* ${escMd(lead.email)} (${escMd(lead.preferredDateTime || 'Flexible')})` : null,
       ``,
       `*Tamil Summary:*`,
-      `"${tamilSum}"`,
+      `"${escMd(tamilSum)}"`,
       ``,
-      `*Latest Message:* "${String(latestMessage).slice(0, 180)}"`,
+      `*Latest Message:* "${escMd(String(latestMessage).slice(0, 180))}"`,
       `*Next Action:* ${lead.humanTakeover ? 'Customer requested human handoff — Mithran should reply/contact now.' : 'Mithran should contact the customer to discuss requirements.'}`
     ].filter(Boolean).join('\n');
 

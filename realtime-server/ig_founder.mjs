@@ -236,6 +236,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         lastUserMessageAt: now,
         followUpCount: 0,
         lastFollowUpAt: null,
+        followUpSelected: false,
         painPoint: null,
         monthlyScale: null,
         existingSoftware: null,
@@ -357,7 +358,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
           meetRequested: lead.meetRequested,
           leadStatus: lead.stage,
           stage: lead.stage,
-          followUpStatus: lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`,
+          followUpStatus: lead.followUpSelected
+            ? `Ticked for Follow-Up (f/u: ${lead.followUpCount || 0})`
+            : (lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`),
           conversationSummary: lead.conversationSummary || String(latestMessage || '').slice(0, 240),
           channel: lead.channel,
           latestMessage: String(latestMessage || '').slice(0, 240)
@@ -422,10 +425,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         text: summary,
         parse_mode: 'Markdown'
       };
+      const rows = [];
       if (waLaunch) {
-        payload.reply_markup = {
-          inline_keyboard: [[{ text: '💬 Chat on WhatsApp Now', url: waLaunch.waUrl }]]
-        };
+        rows.push([{ text: '💬 Chat on WhatsApp Now', url: waLaunch.waUrl }]);
+      }
+      if (lead.senderId) {
+        rows.push([
+          { text: lead.followUpSelected ? '✅ Ticked for Follow-Up' : '☑️ Mark Follow-Up', callback_data: `dynamo:tick:${lead.senderId}` },
+          { text: '📩 Send Follow-Up Now', callback_data: `dynamo:fu1:${lead.senderId}` }
+        ]);
+      }
+      if (rows.length > 0) {
+        payload.reply_markup = { inline_keyboard: rows };
       }
       await tgCall('sendMessage', payload);
       return true;
@@ -1673,5 +1684,97 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return false;
   }
 
-  return { handleRequest };
+  function getLeads() {
+    return readLeadsDb(leadsPath).leads || [];
+  }
+
+  function getLeadByIdOrUsername(ref = '') {
+    const clean = String(ref || '').trim().replace(/^@/, '').toLowerCase();
+    if (!clean) return null;
+    const leads = getLeads();
+    return leads.find((l) => String(l.senderId).toLowerCase() === clean)
+      || leads.find((l) => String(l.username || '').replace(/^@/, '').toLowerCase() === clean)
+      || leads.find((l) => String(l.name || '').toLowerCase().includes(clean))
+      || null;
+  }
+
+  function isWithinMeta24h(lead, nowMs = Date.now()) {
+    const lastMs = Date.parse(lead?.lastUserMessageAt || lead?.createdAt || 0);
+    if (!lastMs) return false;
+    return nowMs - lastMs <= 24 * 60 * 60 * 1000;
+  }
+
+  function buildPersonalizedFollowUpText(lead) {
+    const lang = lead?.language || 'en';
+    const biz = lead?.industryName || 'business';
+    const byLang = {
+      ta: `வணக்கம்! 😊 முன்னாடி நாம உங்க **${biz}** ஆட்டோமேஷன் பத்தி பேசினோம். இப்போது தொடர விருப்பம் இருந்தால் அல்லது ஏதேனும் சந்தேகம் இருந்தால் இங்கே மெசேஜ் பண்ணலாம்!`,
+      hi: `नमस्ते! 😊 पहले हमने आपके **${biz}** ऑटोमेशन के बारे में बात की थी। अगर आप अभी आगे बढ़ना चाहते हैं या कोई सवाल है, तो यहीं बताएं!`,
+      ml: `നമസ്കാരം! 😊 നേരത്തെ നമ്മൾ നിങ്ങളുടെ **${biz}** ഓട്ടോമേഷനെക്കുറിച്ച് സംസാരിച്ചിരുന്നു. ഇപ്പോൾ തുടരാൻ താല്പര്യമുണ്ടെങ്കിൽ ഇവിടെ മെസ്സേജ് ചെയ്യാവുന്നതാണ്!`,
+      en: `Hi! 😊 Following up on our earlier chat about automating your **${biz}** workflow. Whenever you're ready to continue or have a quick question, just reply right here!`
+    };
+    return byLang[lang] || byLang.en;
+  }
+
+  async function sendManualDynamoDm(senderId, messageText, { tag = 'dynamo_manual', markFollowUp = false, dryRun = false } = {}) {
+    const cfg = getConfig();
+    const lead = getLeadByIdOrUsername(senderId);
+    if (!lead) return { ok: false, error: 'Lead not found' };
+    const cleanMsg = String(messageText || '').trim();
+    if (!cleanMsg) return { ok: false, error: 'Empty message text' };
+
+    const within24h = isWithinMeta24h(lead);
+    const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
+    const now = new Date().toISOString();
+
+    let graphRes = null;
+    if (!dryRun) {
+      if (!within24h && cfg.igAccessToken) {
+        return {
+          ok: false,
+          expired24h: true,
+          senderId: lead.senderId,
+          username: lead.username,
+          waLaunch: buildWaLaunchUrl(lead),
+          error: 'Outside Meta 24-hour IG messaging window'
+        };
+      }
+      graphRes = await sendIgDmWithButtons(accountPath, lead.senderId, cleanMsg, []);
+      if (graphRes?.error) {
+        return {
+          ok: false,
+          senderId: lead.senderId,
+          username: lead.username,
+          waLaunch: buildWaLaunchUrl(lead),
+          error: graphRes.error.message || 'Meta Graph API send failed'
+        };
+      }
+    }
+
+    // Notice: manual Dynamo DM does NOT disable automation (humanTakeover stays untouched!).
+    const updated = upsertLead(lead.senderId, {
+      followUpCount: markFollowUp ? Number(lead.followUpCount || 0) + 1 : lead.followUpCount,
+      lastFollowUpAt: markFollowUp ? now : lead.lastFollowUpAt,
+      followUpSelected: markFollowUp ? false : lead.followUpSelected,
+      history: [...(lead.history || []), { role: 'assistant', text: cleanMsg, at: now, source: tag }].slice(-24)
+    });
+    syncLeadToGoogleSheet(updated, `[Dynamo Manual]: ${cleanMsg.slice(0, 120)}`);
+    pushTrace({ kind: tag, senderId: lead.senderId, stage: updated.stage, graphStatus: graphRes?.status || (dryRun ? 'dryRun' : 200), graphError: null });
+
+    return { ok: true, senderId: lead.senderId, username: lead.username, graphRes, lead: updated };
+  }
+
+  return {
+    handleRequest,
+    getLeads,
+    getLeadByIdOrUsername,
+    upsertLead,
+    isWithinMeta24h,
+    buildPersonalizedFollowUpText,
+    sendManualDynamoDm,
+    buildWaLaunchUrl,
+    syncLeadToGoogleSheet,
+    getConfig,
+    pushTrace
+  };
 }

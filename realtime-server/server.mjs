@@ -5,6 +5,7 @@ import dns from 'node:dns';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createIgFounderModule } from './ig_founder.mjs';
+import { createTelegramDynamoModule } from './telegram_dynamo.mjs';
 
 // Prevent Node 22 IPv6/happy-eyeballs 300s fetch hangs on cloud hosts (e.g. Render free tier)
 dns.setDefaultResultOrder('ipv4first');
@@ -51,6 +52,7 @@ function readRawBody(req) {
 }
 
 const igFounder = createIgFounderModule({ rootDir, tgCall });
+const telegramDynamo = createTelegramDynamoModule({ igFounder, tgCall });
 
 const LANDING_HTML = `<!doctype html>
 <html lang="en">
@@ -149,6 +151,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (await igFounder.handleRequest(req, res, url, readRawBody)) return;
+    if (await telegramDynamo.handleRequest(req, res, url, readRawBody)) return;
   } catch (err) {
     console.error('IG Founder route error:', err.message);
     if (!res.headersSent) {
@@ -162,4 +165,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Mithran Automation Server running at http://localhost:${PORT}`);
+  const extUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (BOT_TOKEN && extUrl) {
+    const wh = `${extUrl}/webhooks/telegram`;
+    tgCall('setWebhook', { url: wh, allowed_updates: ['message', 'callback_query'] })
+      .then((r) => console.log('Telegram Dynamo webhook registered:', wh, r?.ok))
+      .catch((e) => console.error('Telegram webhook auto-register failed:', e.message));
+  }
 });

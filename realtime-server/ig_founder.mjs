@@ -272,6 +272,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         topic: patch.topic || 'general',
         department: patch.department || 'automation_client',
         formFilled: Boolean(patch.formFilled),
+        notifiedCyberInquiry: false,
         industryId: patch.industryId || null,
         industryName: patch.industryName || null,
         language: 'auto',
@@ -1428,9 +1429,17 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: starterChips, lead };
     }
 
-    // Separate Department Route: DataDrone Cybersecurity Workshop (students & working professionals)
-    const isCyberTrack = existing?.department === 'cybersecurity_workshop'
-      || (!existing?.industryId && !existing?.businessName && CYBER_TRIGGER_REGEX.test(trimmed));
+    // Bidirectional Department Routing: allow seamless switching between Cybersecurity Workshop & Business Automation!
+    const wantsBusinessAutomation = existing?.department === 'cybersecurity_workshop'
+      && !CYBER_TRIGGER_REGEX.test(trimmed)
+      && (
+        Boolean(detectIndustry(trimmed))
+        || /(?:need\s*automation|want\s*automation|automate\b|business\s*automation|workflow|website|software|crm|whatsapp\s*bot|instagram\s*bot|for\s*my\s*(?:business|company|shop|store|factory)|ஆட்டோமேஷன்|பிசினஸ்|சாஃப்ட்வேர்|\bautomation\b)/i.test(trimmed)
+      )
+      && !/(workshop|qualys|datadrone|certificat|sandbox|experience\s*letter|fee|\$150)/i.test(trimmed);
+    const wantsCyberWorkshop = CYBER_TRIGGER_REGEX.test(trimmed)
+      && !/(?:for\s*my\s*(?:company|business|website|app)|pentest\s*my|audit\s*my)/i.test(trimmed);
+    const isCyberTrack = wantsCyberWorkshop || (existing?.department === 'cybersecurity_workshop' && !wantsBusinessAutomation);
 
     if (isCyberTrack) {
       const cyberLang = detectExplicitLanguageRequest(trimmed) || (existing?.language && existing.language !== 'auto' ? existing.language : (detectLanguageFromText(trimmed) || 'en'));
@@ -1484,9 +1493,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         suggestedSolutions: ['DataDrone 100-Day Vulnerability Management', '19 Qualys Global Certifications', 'Sandbox Demo & Experience Letter'],
         history
       });
-      if ((channel === 'ig_dm' || channel === 'ig_comment') && !lead.notifiedInquiry && !lead.notifiedFounder) {
+      if ((channel === 'ig_dm' || channel === 'ig_comment') && !lead.notifiedCyberInquiry) {
         const sent = await notifyFounderOnTelegram(lead, text, 'CYBERSECURITY WORKSHOP INQUIRY');
-        if (sent) lead = upsertLead(senderId, { notifiedInquiry: true });
+        if (sent) lead = upsertLead(senderId, { notifiedCyberInquiry: true });
       }
       syncLeadToGoogleSheet(lead, text);
       return {
@@ -1527,8 +1536,17 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const effectiveLangConfirmed = Boolean(existing?.languageConfirmed || explicitLangInMsg);
     const effectiveLanguage = explicitLangInMsg || (existing?.language && existing.language !== 'auto' ? existing.language : 'en');
 
+    const switchedFromCyber = existing?.department === 'cybersecurity_workshop';
     let lead = upsertLead(senderId, {
       username: username || existing?.username,
+      department: 'automation_client',
+      ...(switchedFromCyber ? {
+        topic: 'general',
+        industryId: null,
+        industryName: null,
+        suggestedSolutions: [],
+        notifiedInquiry: false
+      } : {}),
       language: effectiveLanguage,
       languageConfirmed: effectiveLangConfirmed,
       closed: false,
@@ -1700,9 +1718,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         { role: 'assistant', text: dmText, at: new Date().toISOString() }
       ]
     });
-    if (topic === 'cybersecurity' && !lead.notifiedInquiry && !lead.notifiedFounder) {
+    if (topic === 'cybersecurity' && !lead.notifiedCyberInquiry) {
       const sent = await notifyFounderOnTelegram(lead, `[Comment]: ${commentText}`, 'CYBERSECURITY WORKSHOP INQUIRY');
-      if (sent) lead = upsertLead(lead.senderId, { notifiedInquiry: true });
+      if (sent) lead = upsertLead(lead.senderId, { notifiedCyberInquiry: true });
     }
     syncLeadToGoogleSheet(lead, `[Reel Comment]: ${commentText}`);
 

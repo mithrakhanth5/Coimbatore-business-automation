@@ -21,6 +21,24 @@ import {
  *   - 6-hour follow-up scheduler (up to 3 days)
  */
 
+export const DATADRONE_WORKSHOP = {
+  formUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSdBuwBW55-RRs-RecVp9oAX8KOQh5H7xYlKcaMXjkRrMFaQ7Q/viewform?usp=header',
+  programName: 'DataDrone — Qualys Certified Cybersecurity Expert (100-Day Implementation Program)',
+  fee: '$150 (all-inclusive)',
+  duration: '100 days (20 hours/week, flexible pace with continued support)',
+  highlights: [
+    'Partnered with DataDrone (real-time cybersecurity implementation company, not just theory)',
+    'Hands-on Vulnerability Management playbooks using real client workflows, official company email, Slack, Trello, and your own sandbox',
+    'Build 1 real end-to-end demo in your sandbox + build your resume and LinkedIn profile from real work',
+    'Clear 19 globally recognized Qualys certifications backed by exam compendiums and 1,341 practice questions (guided prep so you clear smoothly)',
+    'Evaluated real interview exercises + DataDrone work-experience letter + lifetime alumni hiring pool access'
+  ],
+  keywords: ['CYBER', 'CYBERSECURITY', 'QUALYS', 'DATADRONE', 'WORKSHOP', 'SECURITY', 'VULNERABILITY', 'CAREER', 'HACK', 'CYBERJOB']
+};
+
+export const CYBER_TRIGGER_REGEX = /(cyber\s*security|cybersecurity|cyberjob|cyber\b|qualys|data\s*drone|datadrone|vulnerability|hack\s*proof|threat\s*defense|workshop|சைபர்|வொர்க்ஷாப்)/i;
+export const CYBER_FORM_DONE_REGEX = /(👍|\u{1F44D}|thumbs\s*up|filled\s*(?:the\s*)?form|i\s*filled|form\s*(?:is\s*)?(?:filled|done|submitted|completed)|submitted\s*(?:the\s*)?form|registered|ஃபில்\s*பண்ணிட்டேன்|பார்ம்\s*ஃபில்|முடிச்சிட்டேன்)/iu;
+
 export const DOC_CATALOG = {
   tea: {
     topic: 'tea',
@@ -89,6 +107,23 @@ export const DOC_CATALOG = {
     commentReply: 'Sent our Mithran Automations overview to your DM! ⚡',
     dmOpener:
       'Welcome to Mithran Automation! ⚡ Here is our overview:\n\n{{DOC_URL}}\n\nTell me a bit about your business or what workflow you are looking to automate!'
+  },
+  cybersecurity: {
+    topic: 'cybersecurity',
+    slug: 'cybersecurity-workshop',
+    title: 'DataDrone × Mithran — Qualys Certified Cybersecurity Expert',
+    tagline: '100-Day Real-Time Vulnerability Management Program & 19 Global Qualys Certifications',
+    summary:
+      'Targeted for students, recent graduates, and working professionals: work inside DataDrone for 100 days (20 hrs/week) with official email, Slack, Trello, your own sandbox, 1 real end-to-end demo build, 19 Qualys certifications, evaluated interview exercises, and a DataDrone work-experience letter ($150 all-inclusive).',
+    highlights: [
+      'Real-time Vulnerability Management & DataDrone OS playbooks — not theory',
+      '19 globally recognized Qualys certifications + 1,341 practice questions',
+      'Real sandbox demo build, LinkedIn & resume proof, and DataDrone work-experience letter',
+      'Register in the Google Form and reply 👍 once submitted!'
+    ],
+    commentReply: 'Sent the DataDrone Qualys Cybersecurity Workshop details & registration form to your DM! 🛡️',
+    dmOpener:
+      `Welcome! 🛡️ Here are the details for the **DataDrone — Qualys Certified Cybersecurity Expert (100-Day Real-Time Program)** for students & working professionals:\n\n✅ Hands-on Vulnerability Management in your own sandbox (Slack, Trello, real playbooks)\n✅ Build 1 real end-to-end demo + resume & LinkedIn profile\n✅ Clear **19 globally recognized Qualys certifications** (1,341 practice questions + guided prep)\n✅ DataDrone **work-experience letter** + evaluated interview exercises + alumni hiring pipeline\n💰 Investment: **$150 all-inclusive**\n\n👉 **Register here:** ${DATADRONE_WORKSHOP.formUrl}\n\nOnce you fill the form, reply with **👍** here! Got any questions about the program?`
   }
 };
 
@@ -108,6 +143,7 @@ function writeLeadsDb(leadsPath, db) {
 
 export function detectDocTopic(text = '', postHint = '') {
   const hay = `${text} ${postHint}`.toLowerCase();
+  if (CYBER_TRIGGER_REGEX.test(hay)) return 'cybersecurity';
   if (/(tea|chai|estate|plantation|தேயிலை|തേയില|चाय)/.test(hay)) return 'tea';
   if (/(jewel|gold|sparkle|bridal|necklace|நகை|ആഭരണം|गहन|ज्वेल)/.test(hay)) return 'jewellery';
   if (/(coco|mandi|copra|kopra|tender|தேங்காய்|இளநீர்|തേങ്ങ|മണ്ടി|मंडी)/.test(hay)) return 'mandi';
@@ -227,6 +263,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         businessName: null,
         city: null,
         topic: patch.topic || 'general',
+        department: patch.department || 'automation_client',
+        formFilled: Boolean(patch.formFilled),
         industryId: patch.industryId || null,
         industryName: patch.industryName || null,
         language: 'auto',
@@ -370,6 +408,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
               : (lead.closed ? `Closed (${lead.closedReason || 'done'})` : `Active (f/u: ${lead.followUpCount || 0})`),
             conversationSummary: lead.conversationSummary || String(latestMessage || '').slice(0, 240),
             stateJson: JSON.stringify({
+              department: lead.department || 'automation_client',
+              formFilled: Boolean(lead.formFilled),
               businessName: lead.businessName || null,
               city: lead.city || null,
               email: lead.email || null,
@@ -441,6 +481,8 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         upsertLead(sid, {
           username: String(row.username || sid).replace(/^@/, ''),
           name: row.name || null,
+          department: savedState?.department || (/cybersecurity|datadrone/i.test(String(row.industryName || '')) ? 'cybersecurity_workshop' : 'automation_client'),
+          formFilled: Boolean(savedState?.formFilled),
           businessName: savedState?.businessName || null,
           city: savedState?.city || null,
           email: savedState?.email || null,
@@ -506,6 +548,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const summary = [
       `*${escMd(reason)} — MITHRAN AUTOMATION*`,
       ``,
+      `*Department:* ${lead.department === 'cybersecurity_workshop' ? '🎓 Student / Pro — Cybersecurity Workshop (DataDrone)' : '⚡ Business Automation Client'}`,
       `*Customer:* ${escMd(lead.name || lead.username)}`,
       `*Instagram:* @${escMd(lead.username)}`,
       `*Company:* ${escMd(lead.businessName || 'Pending')}${lead.city ? ` (${escMd(lead.city)})` : ''}`,
@@ -1207,6 +1250,74 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return validateAndRefineReply(fb, lead, userText, cfg);
   }
 
+  async function generateCyberWorkshopReply(lead, userText, cfg) {
+    const lang = lead.language && lead.language !== 'auto' ? lead.language : (detectLanguageFromText(userText) || 'en');
+    const historyText = (lead.history || [])
+      .slice(-8)
+      .map((m) => `${m.role === 'user' ? 'Student' : 'Advisor'}: ${m.text}`)
+      .join('\n');
+
+    const prompt = [
+      `You are Mithran Automation's friendly advisor for the **DataDrone × Qualys Certified Cybersecurity Expert Workshop/Program** (targeted strictly at students, freshers, and working professionals — NEVER pitch business automation services here!).`,
+      ``,
+      `VERIFIED PROGRAM FACTS (never invent unverified claims):`,
+      `- Partner: DataDrone (www.datadrone.biz) — real-time cybersecurity implementation company specializing in Vulnerability Management, NOT just a theory institute.`,
+      `- Structure: 100 days (~20 hrs/week, flexible pace with continued support). Official company email, Slack, Trello, and your own personal sandbox.`,
+      `- Hands-on Work: Learn DataDrone OS & Vulnerability Management playbooks, build 1 real end-to-end demo in your sandbox, and build your resume & LinkedIn profile from real work.`,
+      `- Certifications: Clear 19 globally recognized Qualys certifications backed by exam compendiums and 1,341 practice questions (guided prep to help students clear smoothly).`,
+      `- Career Path: Complete real evaluated interview exercises, earn a DataDrone work-experience letter (after clearing the 19 certifications and submitting exercises), and get lifetime alumni hiring pipeline access.`,
+      `- Investment: $150 all-inclusive.`,
+      `- Registration Form URL (ALWAYS include when they haven't confirmed 👍 yet): ${DATADRONE_WORKSHOP.formUrl}`,
+      ``,
+      `CONVERSATION RULES:`,
+      `1. Respond warmly and clearly in "${LANG_NAMES[lang] || 'English'}" (if Tamil/Tanglish, Hindi, or Malayalam, write naturally in that language).`,
+      `2. Answer the user's exact question directly (fee, certs, experience letter, beginner suitability, sandbox, placement evaluation, etc.). Keep under 750 chars.`,
+      `3. ALWAYS share the Google Form link (${DATADRONE_WORKSHOP.formUrl}) if not just sent, and politely remind them to reply **👍** (or "I filled the form") once submitted so we can confirm their seat!`,
+      ``,
+      `Conversation History:\n${historyText || '(none)'}`,
+      `Latest Message: ${userText}`,
+      `Return ONLY valid JSON: { "reply": "...", "tamilSummary": "...", "painPoint": "..." }`
+    ].join('\n');
+
+    if (cfg.geminiApiKey) {
+      for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.45, maxOutputTokens: 700, responseMimeType: 'application/json' }
+              }),
+              signal: AbortSignal.timeout(12000)
+            }
+          );
+          if (!res.ok) continue;
+          const data = await res.json();
+          const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const parsed = JSON.parse(raw);
+          if (parsed?.reply) return parsed;
+        } catch {
+          // fallback below
+        }
+      }
+    }
+
+    const byLang = {
+      ta: `இது ஒரு **100-Day Real-Time Vulnerability Management Program (DataDrone × Qualys)**! 🛡️\n\n• உங்கள் சொந்த Sandbox, Slack, Trello & Company Email-ல் real-time demo build செய்வீர்கள்\n• **19 Qualys Global Certifications** (1,341 practice questions + guided prep)\n• DataDrone **Work-Experience Letter**, Resume/LinkedIn proof & interview evaluation\n• கட்டணம்: **$150 (All-inclusive)**\n\n👉 இங்கே Register பண்ணுங்க:\n${DATADRONE_WORKSHOP.formUrl}\n\nForm fill பண்ணினதும் இங்கே **👍** அனுப்புங்க! வேறு ஏதாவது சந்தேகம் இருந்தால் கேளுங்க.`,
+      hi: `यह **DataDrone × Qualys Certified Cybersecurity Expert (100-Day Real-Time Program)** है! 🛡️\n\n• अपने खुद के Sandbox, Slack, Trello और real playbooks पर 1 end-to-end demo बनाएंगे\n• **19 Globally Recognized Qualys Certifications** (1,341 practice questions + guided prep)\n• DataDrone **Work-Experience Letter**, LinkedIn/Resume और alumni hiring pipeline\n• फीस: **$150 (All-inclusive)**\n\n👉 यहाँ Register करें:\n${DATADRONE_WORKSHOP.formUrl}\n\nForm भरने के बाद यहाँ **👍** भेजें! कोई भी सवाल हो तो पूछें।`,
+      ml: `ഇത് **DataDrone × Qualys Certified Cybersecurity Expert (100-Day Real-Time Program)** ആണ്! 🛡️\n\n• സ്വന്തം Sandbox, Slack, Trello എന്നിവയിൽ real-time demo build ചെയ്യാം\n• **19 Global Qualys Certifications** (1,341 practice questions + guided prep)\n• DataDrone **Work-Experience Letter**, Resume/LinkedIn, interview evaluation\n• ഫീസ്: **$150 (All-inclusive)**\n\n👉 ഇവിടെ Register ചെയ്യൂ:\n${DATADRONE_WORKSHOP.formUrl}\n\nForm പൂരിപ്പിച്ച ശേഷം **👍** അയയ്ക്കുക!`,
+      en: `This is the **DataDrone — Qualys Certified Cybersecurity Expert** 100-day real-time program (20 hrs/week, built for students & working professionals)! 🛡️\n\n• Work in your own sandbox with official email, Slack, Trello & real Vulnerability Management playbooks\n• Build **1 real end-to-end demo** + LinkedIn & resume from actual work\n• Clear **19 globally recognized Qualys certifications** (1,341 practice questions + guided prep)\n• Receive a DataDrone **work-experience letter**, evaluated interview exercises & alumni hiring access\n• Investment: **$150 all-inclusive**\n\n👉 **Register here:**\n${DATADRONE_WORKSHOP.formUrl}\n\nOnce you fill the form, reply with **👍** here! Ask any question you have.`
+    };
+    return {
+      reply: byLang[lang] || byLang.en,
+      painPoint: userText.slice(0, 140),
+      tamilSummary: `DataDrone Cybersecurity Workshop விசாரணை (@${lead.username}): "${userText.slice(0, 100)}". Form link அனுப்பப்பட்டது; 👍 confirmation-க்காக காத்திருக்கிறது.`
+    };
+  }
+
   async function processFounderDM({ senderId, username, text, baseUrl, topicHint = '', channel = 'ig_dm', eventId = '' }) {
     const cfg = getConfig();
     const now = new Date().toISOString();
@@ -1266,6 +1377,25 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const langChoice = parseLanguageChoice(trimmed) || detectExplicitLanguageRequest(trimmed);
     const isPureLangSelection = Boolean(parseLanguageChoice(trimmed)) || (Boolean(langChoice) && trimmed.split(/\s+/).length <= 8 && !detectIndustry(trimmed));
     if (langChoice && isPureLangSelection) {
+      if (existing?.department === 'cybersecurity_workshop') {
+        const cyberAck = {
+          en: `Awesome! 🛡️ Let's continue in English. Feel free to ask anything about the **DataDrone 100-Day Qualys Cybersecurity Program** ($150, 19 certifications, sandbox & work-experience letter) — or fill the form and reply **👍**:\n${DATADRONE_WORKSHOP.formUrl}`,
+          ta: `சூப்பர்! 🛡️ தமிழ்ல தொடரலாம்! **DataDrone 100-Day Qualys Cybersecurity Program** ($150, 19 certifications, sandbox & experience letter) பத்தி எந்தக் கேள்வி வேணாலும் கேளுங்க — அல்லது இந்த Form fill பண்ணி **👍** அனுப்புங்க:\n${DATADRONE_WORKSHOP.formUrl}`,
+          hi: `बढ़िया! 🛡️ हिंदी में आगे बढ़ते हैं। **DataDrone 100-Day Qualys Cybersecurity Program** ($150, 19 certifications, sandbox & experience letter) के बारे में कुछ भी पूछें — या Form भरकर **👍** भेजें:\n${DATADRONE_WORKSHOP.formUrl}`,
+          ml: `സൂപ്പർ! 🛡️ മലയാളത്തിൽ തുടരാം! **DataDrone 100-Day Qualys Cybersecurity Program** ($150, 19 certifications, sandbox & experience letter) സംബന്ധിച്ച ഏത് ചോദ്യവും ചോദിക്കൂ — അല്ലെങ്കിൽ Form പൂരിപ്പിച്ച് **👍** അയയ്ക്കൂ:\n${DATADRONE_WORKSHOP.formUrl}`
+        };
+        const reply = cyberAck[langChoice] || cyberAck.en;
+        const lead = upsertLead(senderId, {
+          username: username || existing?.username,
+          language: langChoice,
+          languageConfirmed: true,
+          closed: false,
+          lastUserMessageAt: now,
+          history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-24)
+        });
+        syncLeadToGoogleSheet(lead, text);
+        return { ok: true, reply, topic: 'cybersecurity', department: 'cybersecurity_workshop', stage: lead.stage, lead_captured: Boolean(lead.formFilled), quick_replies: ['👍 Filled Form', 'Fee & Certs?'], lead };
+      }
       const ackByLang = {
         en: `Perfect! 😊 What kind of business do you run, or what process are you looking to simplify? I can help you explore automation possibilities.`,
         hi: `बढ़िया! 😊 आपका बिज़नेस किस इंडस्ट्री का है, या आप कौन-सी प्रक्रिया को ऑटोमेट करना चाहते हैं? मैं आपके लिए सही automation समाधान सुझा सकता हूँ।`,
@@ -1286,6 +1416,81 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       const starterChips = langChoice === 'en' ? ['IG & WhatsApp Auto', 'Factory / Business', 'Retail / Services'] : [];
       syncLeadToGoogleSheet(lead, text);
       return { ok: true, reply, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: lead.stage, lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: starterChips, lead };
+    }
+
+    // Separate Department Route: DataDrone Cybersecurity Workshop (students & working professionals)
+    const isCyberTrack = existing?.department === 'cybersecurity_workshop'
+      || (!existing?.industryId && !existing?.businessName && CYBER_TRIGGER_REGEX.test(trimmed));
+
+    if (isCyberTrack) {
+      const cyberLang = detectExplicitLanguageRequest(trimmed) || (existing?.language && existing.language !== 'auto' ? existing.language : (detectLanguageFromText(trimmed) || 'en'));
+      let lead = upsertLead(senderId, {
+        username: username || existing?.username,
+        topic: 'cybersecurity',
+        department: 'cybersecurity_workshop',
+        industryName: 'Cybersecurity Workshop (DataDrone × Qualys)',
+        language: cyberLang,
+        languageConfirmed: true,
+        closed: false,
+        lastUserMessageAt: now,
+        followUpCount: 0,
+        channel
+      });
+
+      if (CYBER_FORM_DONE_REGEX.test(trimmed)) {
+        const doneByLang = {
+          ta: `சூப்பர்! 👍 உங்கள் **DataDrone Qualys Cybersecurity Program** form submission-ஐ நாங்கள் பதிவு செய்துவிட்டோம்! மித்ரன் & DataDrone குழு விரைவில் அடுத்த step-க்கு உங்களைத் தொடர்பு கொள்வார்கள். 🛡️`,
+          hi: `बढ़िया! 👍 आपका **DataDrone Qualys Cybersecurity Program** फॉर्म कन्फर्म हो गया है! Mithran और DataDrone टीम जल्द ही अगले स्टेप्स के लिए आपसे संपर्क करेंगे। 🛡️`,
+          ml: `സൂപ്പർ! 👍 നിങ്ങളുടെ **DataDrone Qualys Cybersecurity Program** ഫോം ഞങ്ങൾ രേഖപ്പെടുത്തിയിട്ടുണ്ട്! അടുത്ത ഘട്ടത്തിനായി മിത്രനും DataDrone ടീമും ഉടൻ ബന്ധപ്പെടുന്നതാണ്. 🛡️`,
+          en: `Awesome! 👍 We've recorded your **DataDrone Qualys Cybersecurity Program** form completion! Mithran and the DataDrone team will connect with you shortly for onboarding. 🛡️`
+        };
+        const reply = doneByLang[cyberLang] || doneByLang.en;
+        const history = [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: reply, at: now }].slice(-24);
+        lead = upsertLead(senderId, {
+          formFilled: true,
+          contactConsent: true,
+          stage: 'FORM_COMPLETED',
+          step: 'FORM_COMPLETED',
+          closed: true,
+          closedReason: 'form_submitted',
+          painPoint: lead.painPoint || 'DataDrone Cybersecurity Workshop — Form Filled (👍)',
+          tamilSummary: `🎓 DataDrone Cybersecurity Workshop (@${lead.username}): Google Form பூர்த்தி செய்து 👍 அனுப்பியுள்ளார்! உடனே onboarding-க்கு தொடர்பு கொள்ளவும்.`,
+          history
+        });
+        const sent = await notifyFounderOnTelegram(lead, text, 'CYBERSECURITY WORKSHOP LEAD (FORM FILLED 👍)');
+        if (sent) lead = upsertLead(senderId, { notifiedFounder: true });
+        syncLeadToGoogleSheet(lead, text);
+        return { ok: true, reply, topic: 'cybersecurity', department: 'cybersecurity_workshop', stage: 'FORM_COMPLETED', lead_captured: true, quick_replies: [], lead };
+      }
+
+      const cyberAi = await generateCyberWorkshopReply(lead, trimmed, cfg);
+      const history = [...(lead.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: cyberAi.reply, at: now }].slice(-24);
+      lead = upsertLead(senderId, {
+        painPoint: cyberAi.painPoint || lead.painPoint || trimmed.slice(0, 140),
+        tamilSummary: cyberAi.tamilSummary || lead.tamilSummary,
+        stage: 'WORKSHOP_GUIDANCE',
+        step: 'WORKSHOP_GUIDANCE',
+        suggestedSolutions: ['DataDrone 100-Day Vulnerability Management', '19 Qualys Global Certifications', 'Sandbox Demo & Experience Letter'],
+        history
+      });
+      if ((channel === 'ig_dm' || channel === 'ig_comment') && !lead.notifiedInquiry && !lead.notifiedFounder) {
+        const sent = await notifyFounderOnTelegram(lead, text, 'CYBERSECURITY WORKSHOP INQUIRY');
+        if (sent) lead = upsertLead(senderId, { notifiedInquiry: true });
+      }
+      syncLeadToGoogleSheet(lead, text);
+      return {
+        ok: true,
+        reply: cyberAi.reply,
+        topic: 'cybersecurity',
+        department: 'cybersecurity_workshop',
+        industry: lead.industryName,
+        doc_url: DATADRONE_WORKSHOP.formUrl,
+        stage: lead.stage,
+        tamilSummary: lead.tamilSummary,
+        lead_captured: Boolean(lead.formFilled),
+        quick_replies: ['👍 Filled Form', 'Fee & Certs?'],
+        lead
+      };
     }
 
     // First-time pure "Hi" / "Hello" greeting -> MANDATORY English-first welcome + 4 language options
@@ -1462,22 +1667,31 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const doc = DOC_CATALOG[topic] || DOC_CATALOG.general;
     const docUrl = buildDocUrl(baseUrl, topic);
     const opener = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
-    const dmText = `${opener}\n\nWhich language would you prefer to chat in?\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`.slice(0, 920);
+    const dmText = topic === 'cybersecurity'
+      ? `${opener}\n\nPrefer another language? Reply Tamil / Hindi / Malayalam anytime!`.slice(0, 920)
+      : `${opener}\n\nWhich language would you prefer to chat in?\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`.slice(0, 920);
 
-    const lead = upsertLead(senderId || `comment_${commentId || Date.now()}`, {
+    let lead = upsertLead(senderId || `comment_${commentId || Date.now()}`, {
       username: username || 'ig_commenter',
       topic,
+      department: topic === 'cybersecurity' ? 'cybersecurity_workshop' : 'automation_client',
+      industryName: topic === 'cybersecurity' ? 'Cybersecurity Workshop (DataDrone × Qualys)' : null,
       docSent: true,
       language: 'en',
       languageConfirmed: false,
-      stage: 'NEW_CUSTOMER',
-      step: 'NEW_CUSTOMER',
+      stage: topic === 'cybersecurity' ? 'WORKSHOP_GUIDANCE' : 'NEW_CUSTOMER',
+      step: topic === 'cybersecurity' ? 'WORKSHOP_GUIDANCE' : 'NEW_CUSTOMER',
       channel: 'ig_comment',
       history: [
         { role: 'user', text: `[Reel Comment]: ${commentText}`, at: new Date().toISOString() },
         { role: 'assistant', text: dmText, at: new Date().toISOString() }
       ]
     });
+    if (topic === 'cybersecurity' && !lead.notifiedInquiry && !lead.notifiedFounder) {
+      const sent = await notifyFounderOnTelegram(lead, `[Comment]: ${commentText}`, 'CYBERSECURITY WORKSHOP INQUIRY');
+      if (sent) lead = upsertLead(lead.senderId, { notifiedInquiry: true });
+    }
+    syncLeadToGoogleSheet(lead, `[Reel Comment]: ${commentText}`);
 
     let publicReplyResult = null;
     let privateDmResult = null;
@@ -1510,7 +1724,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
 
     for (const lead of db.leads) {
-      if (lead.closed || lead.phoneOrWhatsapp || lead.whatsappRefused || lead.humanTakeover) continue;
+      if (lead.closed || lead.formFilled || lead.phoneOrWhatsapp || lead.whatsappRefused || lead.humanTakeover) continue;
       if (lead.channel !== 'ig_dm' && !forceDryRun) continue;
 
       const firstTouchMs = Date.parse(lead.lastUserMessageAt || lead.createdAt || 0);
@@ -1532,7 +1746,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         syncLeadToGoogleSheet(updated, '[Auto-closed after 3 days]');
         actions.push({ senderId: lead.senderId, action: 'closed_timeout' });
       } else {
-        const nudge = `Hi! Just checking back in — if you have any questions about automating your ${lead.industryName || 'business'} workflow or want to explore options further, I'm right here! 😊`;
+        const nudge = lead.department === 'cybersecurity_workshop'
+          ? `Hi! 🛡️ Quick reminder for the **DataDrone 100-Day Qualys Cybersecurity Program** ($150, 19 certifications & work-experience letter).\n\nFill the form here and reply **👍** once done:\n${DATADRONE_WORKSHOP.formUrl}`
+          : `Hi! Just checking back in — if you have any questions about automating your ${lead.industryName || 'business'} workflow or want to explore options further, I'm right here! 😊`;
         const nextCount = currentCount + 1;
         upsertLead(lead.senderId, {
           followUpCount: nextCount,
@@ -1824,6 +2040,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   }
 
   function buildPersonalizedFollowUpText(lead) {
+    if (lead?.department === 'cybersecurity_workshop') {
+      return `Hi! 🛡️ Following up on the **DataDrone — Qualys Certified Cybersecurity Expert (100-Day Program)** ($150 all-inclusive, 19 Qualys certifications & work-experience letter).\n\nPlease complete the registration form and reply **👍** once submitted:\n${DATADRONE_WORKSHOP.formUrl}`;
+    }
     const lang = lead?.language || 'en';
     const biz = lead?.industryName || 'business';
     const byLang = {

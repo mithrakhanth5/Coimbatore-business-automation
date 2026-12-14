@@ -1,0 +1,60 @@
+name: Daily Ops, Security & Patch Check (9AM & 9PM IST)
+
+on:
+  schedule:
+    # 03:30 UTC = 09:00 AM IST | 15:30 UTC = 09:00 PM IST
+    - cron: '30 3,15 * * *'
+  workflow_dispatch:
+
+jobs:
+  ops-security-patch-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Live Health, Security & GitHub Tech Radar Checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node -e "
+          (async () => {
+            const base = 'https://rengas-coimbatore-bot.onrender.com';
+            const hRes = await fetch(base + '/health', { signal: AbortSignal.timeout(30000) });
+            const hJson = await hRes.json();
+            console.log('HEALTH:', hRes.status, JSON.stringify(hJson));
+            if (!hRes.ok || !hJson.ok) process.exit(1);
+
+            const whRes = await fetch(base + '/webhooks/telegram', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ message: { chat: { id: 1 }, text: '/leads' } })
+            });
+            const cmdRes = await fetch(base + '/api/dynamo/command', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: '/leads', dryRun: true })
+            });
+            console.log('SECURITY_PROBES:', 'webhook=' + whRes.status, 'admin=' + cmdRes.status);
+            if (whRes.status !== 401 || cmdRes.status !== 401) {
+              console.error('SECURITY_FAIL: expected 401 on unauthenticated webhook/admin endpoints');
+              process.exit(1);
+            }
+
+            const repos = ['n8n-io/n8n', 'googleapis/js-genai', 'supabase/supabase'];
+            for (const repo of repos) {
+              const r = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+                headers: { 'User-Agent': 'Mithran-Ops-Check', Authorization: 'Bearer ' + process.env.GH_TOKEN }
+              });
+              const d = r.ok ? await r.json() : null;
+              console.log('TECH_RADAR:', repo, d?.tag_name || ('HTTP ' + r.status));
+            }
+          })();
+          "
+
+      - name: Check Repo Secret Hygiene
+        run: |
+          if git grep -nE "TELEGRAM_BOT_TOKEN\s*=\s*[0-9]{6,}|GEMINI_API_KEY\s*=\s*AIza|IG_ACCESS_TOKEN\s*=\s*EA" -- ':!realtime-server/.env'; then
+            echo "Potential hardcoded secret detected!"
+            exit 1
+          fi
+          echo "Repo secret hygiene clean."

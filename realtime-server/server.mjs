@@ -6,6 +6,7 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createIgFounderModule } from './ig_founder.mjs';
 import { createTelegramDynamoModule } from './telegram_dynamo.mjs';
+import { createOpsMonitor } from './ops_monitor.mjs';
 
 // Prevent Node 22 IPv6/happy-eyeballs 300s fetch hangs on cloud hosts (e.g. Render free tier)
 dns.setDefaultResultOrder('ipv4first');
@@ -68,6 +69,13 @@ function readRawBody(req) {
 
 const igFounder = createIgFounderModule({ rootDir, tgCall });
 const telegramDynamo = createTelegramDynamoModule({ igFounder, tgCall });
+const opsMonitor = createOpsMonitor({
+  igFounder,
+  telegramDynamo,
+  tgCall,
+  getPort: () => server.address()?.port || PORT
+});
+telegramDynamo.setOpsMonitor(opsMonitor);
 
 const LANDING_HTML = `<!doctype html>
 <html lang="en">
@@ -181,6 +189,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Mithran Automation Server running at http://localhost:${PORT}`);
   igFounder.hydrateFromGoogleSheet?.().catch(() => {});
+  opsMonitor.startIstSchedule();
   const extUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
   if (BOT_TOKEN && extUrl) {
     const wh = `${extUrl}/webhooks/telegram`;

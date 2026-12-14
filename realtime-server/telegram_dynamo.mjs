@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 export function createTelegramDynamoModule({ igFounder, tgCall }) {
   const pendingJobs = new Map();
   let lastDynamoStatus = 'ready';
+  let opsMonitorRef = null;
 
   function deriveToken(envName, domainTag) {
     const explicit = (process.env[envName] || '').trim();
@@ -152,6 +153,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
     if (/^\/?(?:pending|incomplete)(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_PENDING' };
     if (/^\/?leads(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_LEADS' };
     if (/^\/?ticked(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'LIST_TICKED' };
+    if (/^\/?(?:ops|healthcheck|security)(?:@[a-z0-9_]+)?\b/i.test(low)) return { action: 'OPS_REPORT' };
 
     // 2. Natural-language @mention commands (tick / untick / DM one)
     const mention = t.match(/@([A-Za-z0-9_.]+)/);
@@ -355,6 +357,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
         `• \`/followup\` — Send follow-up to all ☑️ Ticked leads`,
         `• \`/dm @username <msg>\` — Message one lead directly`,
         `• \`/broadcast <msg or link>\` — Send link/update to past IG leads`,
+        `• \`/ops\` — Run Health, Security & Patch/Tech check now`,
         ``,
         `*Or just talk naturally in English / தமிழ் / Tanglish:*`,
         `• _"Send this video link https://... to all leads"_`,
@@ -372,6 +375,17 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       };
       await sendTg(helpMsg, { reply_markup: replyMarkup });
       return { ok: true, action: cmd.action, replyText: helpMsg, replyMarkup };
+    }
+
+    if (cmd.action === 'OPS_REPORT') {
+      if (!opsMonitorRef) {
+        const msg = 'Ops monitor not attached.';
+        await sendTg(msg);
+        return { ok: false, action: cmd.action, replyText: msg };
+      }
+      const rep = await opsMonitorRef.runDailyOpsReport({ sendTelegram: false, dryRun, triggerSource: 'Telegram /ops' });
+      await sendTg(rep.reportText);
+      return { ok: true, action: cmd.action, report: rep, replyText: rep.reportText };
     }
 
     if (cmd.action === 'LIST_PENDING' || cmd.action === 'LIST_TICKED' || cmd.action === 'LIST_LEADS') {
@@ -652,7 +666,7 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
 
     const isDynamoAdminEndpoint =
       req.method === 'POST' &&
-      ['/api/dynamo/command', '/api/dynamo/confirm', '/api/dynamo/tick', '/api/dynamo/register-webhook'].includes(url.pathname);
+      ['/api/dynamo/command', '/api/dynamo/confirm', '/api/dynamo/tick', '/api/dynamo/register-webhook', '/api/dynamo/ops-report'].includes(url.pathname);
     if (isDynamoAdminEndpoint) {
       const expectedAdmin = getAdminToken();
       if (expectedAdmin) {
@@ -717,8 +731,29 @@ export function createTelegramDynamoModule({ igFounder, tgCall }) {
       return true;
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/dynamo/ops-report') {
+      const raw = await readRawBody(req);
+      const body = raw ? JSON.parse(raw) : {};
+      const out = opsMonitorRef
+        ? await opsMonitorRef.runDailyOpsReport({
+            sendTelegram: Boolean(body.sendTelegram),
+            dryRun: body.dryRun !== false,
+            triggerSource: body.triggerSource || 'Admin API'
+          })
+        : { ok: false, error: 'Ops monitor not attached' };
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out));
+      return true;
+    }
+
     return false;
   }
 
-  return { handleRequest, handleCommandText, handleCallbackQuery, getWebhookSecret, getAdminToken };
+  return {
+    handleRequest,
+    handleCommandText,
+    handleCallbackQuery,
+    getWebhookSecret,
+    getAdminToken,
+    setOpsMonitor: (m) => { opsMonitorRef = m; }
+  };
 }

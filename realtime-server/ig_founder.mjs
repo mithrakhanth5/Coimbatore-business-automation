@@ -60,9 +60,9 @@ export const DOC_CATALOG = {
       '6-stage wholesale dispatch pipeline with mandatory human rate & credit approval',
       'Live sales, estate stock, receivables & instant workflow failure alerts'
     ],
-    commentReply: 'Sent our Tea Automation Guide to your DM! Check your message requests 🍃',
+    commentReply: 'Sent you a DM! Check your message requests 🍃',
     dmOpener:
-      'Vanakkam! Thanks for checking out our Tea Plantation & Wholesale Automation guide 🍃\n\nHere is the overview:\n{{DOC_URL}}\n\nHappy to answer any questions about how this fits your estate or brand!'
+      'Vanakkam! Thanks for reaching out about Tea Plantation & Wholesale Automation 🍃\n\nWe help automate WhatsApp/Instagram orders, buyer inquiries, and wholesale dispatch updates.'
   },
   jewellery: {
     topic: 'jewellery',
@@ -77,9 +77,9 @@ export const DOC_CATALOG = {
       'Owner command dashboard across custom bridal orders, repairs & branches',
       'Human QC sign-off followed by verified customer ready-for-pickup notification'
     ],
-    commentReply: 'Sent the Jewellery Showroom Automation Guide to your DM! ✨',
+    commentReply: 'Sent you a DM! Check your message requests ✨',
     dmOpener:
-      'Vanakkam! Here is our Jewellery Showroom & Bridal Automation overview ✨\n\n{{DOC_URL}}\n\nFeel free to ask any questions about bridal tracking, karigar follow-ups, or Instagram inquiry automation!'
+      'Vanakkam! Thanks for reaching out about Jewellery Showroom & Bridal Automation ✨\n\nWe help automate bridal order tracking, karigar follow-ups, and Instagram/WhatsApp buyer inquiries.'
   },
   mandi: {
     topic: 'mandi',
@@ -94,9 +94,9 @@ export const DOC_CATALOG = {
       'Automatic sack balance + overdue credit warning before shipping new loads',
       'FIFO alert prioritizing older tender coconut / copra stock before spoilage'
     ],
-    commentReply: 'Sent the Coconut Mandi Automation Kit to your DM! 🥥',
+    commentReply: 'Sent you a DM! Check your message requests 🥥',
     dmOpener:
-      'Vanakkam! Here is our Coconut Mandi & Wholesale Automation overview 🥥\n\n{{DOC_URL}}\n\nLet me know what workflow you want to simplify first — morning rate broadcasts, farm slips, or sack/credit tracking!'
+      'Vanakkam! Thanks for reaching out about Coconut Mandi & Wholesale Automation 🥥\n\nWe help automate morning rate broadcasts, farm slips, and buyer follow-ups on WhatsApp.'
   },
   general: {
     topic: 'general',
@@ -111,9 +111,9 @@ export const DOC_CATALOG = {
       'Zero blind auto-mutations — human sign-off on approvals, rates, and credit exceptions',
       'n8n workflows, custom API integrations, plus websites & software when requested'
     ],
-    commentReply: 'Sent our Mithran Automations overview to your DM! ⚡',
+    commentReply: 'Sent you a DM! Let’s chat there ⚡',
     dmOpener:
-      'Welcome to Mithran Automation! ⚡ Here is our overview:\n\n{{DOC_URL}}\n\nTell me a bit about your business or what workflow you are looking to automate!'
+      'Welcome to Mithran Automation! 👋\n\nI’m your AI assistant, here to help you explore smart automation solutions for your business.'
   },
   cybersecurity: {
     topic: 'cybersecurity',
@@ -1694,12 +1694,11 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     }
     const topic = postTopic && DOC_CATALOG[postTopic] ? postTopic : detectDocTopic(commentText, postTopic);
     const doc = DOC_CATALOG[topic] || DOC_CATALOG.general;
-    const docUrl = buildDocUrl(baseUrl, topic);
-    const opener = doc.dmOpener.replace('{{DOC_URL}}', docUrl);
+    const opener = doc.dmOpener;
     const dmText = stripMarkdownForIg(
       topic === 'cybersecurity'
         ? `${opener}\n\nPrefer another language? Reply Tamil / Hindi / Malayalam anytime!`
-        : `${opener}\n\nWhich language would you prefer to chat in?\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)`
+        : `${opener}\n\nBefore we get started, which language would you prefer?\n\n1. English\n2. தமிழ் (Tamil)\n3. हिंदी (Hindi)\n4. മലയാളം (Malayalam)\n\nYou can simply reply with your preferred language.`
     ).slice(0, 920);
 
     let lead = upsertLead(senderId || `comment_${commentId || Date.now()}`, {
@@ -1739,7 +1738,6 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     return {
       ok: true,
       topic,
-      doc_url: docUrl,
       public_comment_reply: doc.commentReply,
       dm_sent_text: dmText,
       meta_public_reply: publicReplyResult,

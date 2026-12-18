@@ -294,6 +294,11 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         whatsappRefused: false,
         contactConsent: false,
         humanTakeover: false,
+        manualOutreach: false,
+        lastManualOutboundAt: null,
+        botLoopPaused: false,
+        autoResponderDetected: false,
+        autoResponderReason: null,
         email: null,
         preferredDateTime: null,
         meetRequested: false,
@@ -345,6 +350,98 @@ export function createIgFounderModule({ rootDir, tgCall }) {
   const ASK_OUR_WA_REGEX = /(your\s*(?:whatsapp|wa|number|phone|contact|mobile)|mithran\s*(?:number|whatsapp|phone|contact)|send\s*(?:your|ur)\s*(?:number|whatsapp)|give\s*(?:your|ur)\s*(?:number|whatsapp)|contact\s*number|whatsapp\s*(?:number|id|link)\s*(?:please|pls|\?)|உங்க\s*நம்பர்|വാട്സ്ആപ്പ്\s*നമ്പർ|आपका\s*नंबर)/i;
   const REFUSE_WA_REGEX = /(?:do\s*not|don'?t|will\s*not|won'?t|cannot|can'?t)\s*(?:want\s*to\s*)?share|no\s*(?:number|whatsapp|phone)|not\s*sharing|later\s*maybe|prefer\s*chat\s*here|chat\s*here\s*only|நம்பர்\s*(?:வேண்டாம்|இல்லை)|नंबर\s*नहीं|നമ്പർ\s*ഇല്ല/i;
   const HUMAN_HANDOFF_REGEX = /(?:(?:talk|speak|connect|chat)\s*(?:me\s*)?(?:to|with)\s*(?:a\s*)?(?:mithran|human|person|founder|owner)|real\s*person|call\s*me|human\s*support|want\s*mithran)/i;
+
+  const recentBotMids = new Map();
+  function rememberBotMid(mid) {
+    if (!mid) return;
+    const nowMs = Date.now();
+    recentBotMids.set(String(mid), nowMs);
+    if (recentBotMids.size > 300) {
+      for (const [k, ts] of recentBotMids.entries()) {
+        if (nowMs - ts > 5 * 60 * 1000) recentBotMids.delete(k);
+      }
+    }
+  }
+  function isRecentBotMid(mid) {
+    if (!mid) return false;
+    const ts = recentBotMids.get(String(mid));
+    if (!ts) return false;
+    if (Date.now() - ts > 5 * 60 * 1000) {
+      recentBotMids.delete(String(mid));
+      return false;
+    }
+    return true;
+  }
+
+  const EXTERNAL_BOT_REGEX = /\b(auto[\s-]?reply|automated\s+(?:reply|response|message|assistant|system|bot)|this\s+is\s+an\s+automated|out\s+of\s+office|away\s+message|currently\s+(?:away|unavailable|offline)|we\s+(?:have\s+)?received\s+your\s+message|thanks\s+for\s+(?:reaching\s+out|contacting\s+us|your\s+message|messaging\s+us)|thank\s+you\s+for\s+(?:reaching\s+out|contacting|messaging)|we(?:'ll|\s+will)\s+(?:get\s+back|reply|respond)\s+(?:to\s+you\s+)?soon|our\s+team\s+will\s+(?:get\s+back|contact|reply)|please\s+(?:select|choose)\s+an?\s+option|reply\s+with\s+(?:a\s+)?(?:number|1|2)|press\s+1|type\s+1|virtual\s+assistant|i(?:'m|\s+am)\s+an?\s+(?:ai|bot|assistant)|chatbot)\b/i;
+
+  function detectExternalAutomation(text = '', existing = null, nowIso = new Date().toISOString()) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return { detected: false, reason: null };
+
+    // Never misclassify our own language selection or explicit restart
+    if (parseLanguageChoice(trimmed) || RESTART_REGEX.test(trimmed)) {
+      return { detected: false, reason: null };
+    }
+
+    // 1. Explicit automated-reply / menu-bot phrases
+    if (EXTERNAL_BOT_REGEX.test(trimmed)) {
+      return { detected: true, reason: 'auto_responder_phrase' };
+    }
+
+    // 2. Multi-option numbered menu (e.g., "1. ... 2. ... 3. ...")
+    if (/\b1[.)]\s+\S+/.test(trimmed) && /\b2[.)]\s+\S+/.test(trimmed) && (/\b3[.)]\s+\S+/.test(trimmed) || /option|select|choose|menu|reply/i.test(trimmed))) {
+      return { detected: true, reason: 'numbered_bot_menu' };
+    }
+
+    const nowMs = Date.parse(nowIso) || Date.now();
+    const history = Array.isArray(existing?.history) ? existing.history : [];
+
+    // 3. Duplicate incoming message loop (same message >= 15 chars repeated within 10 mins)
+    const norm = trimmed.toLowerCase().replace(/\s+/g, ' ');
+    if (norm.length >= 15) {
+      const recentUserMsgs = history
+        .filter((h) => h.role === 'user' && h.at && (nowMs - Date.parse(h.at)) < 10 * 60 * 1000)
+        .slice(-2);
+      if (recentUserMsgs.some((h) => String(h.text || '').trim().toLowerCase().replace(/\s+/g, ' ') === norm)) {
+        return { detected: true, reason: 'duplicate_bot_loop' };
+      }
+    }
+
+    // 4. Instant reply (< 6s) after Mithran's manual outreach or our bot's last reply with generic/long greeting
+    const assistantTimestamps = history
+      .filter((h) => h.role === 'assistant' && h.at)
+      .map((h) => Date.parse(h.at) || 0);
+    const lastOutMs = Math.max(Date.parse(existing?.lastManualOutboundAt || 0) || 0, ...assistantTimestamps, 0);
+    if (lastOutMs && (nowMs - lastOutMs) >= 0 && (nowMs - lastOutMs) <= 6000) {
+      if (trimmed.length >= 90 || /\b(welcome|hello|hi there|how can (?:i|we) help|assist you|team|hours|link)\b/i.test(trimmed)) {
+        return { detected: true, reason: 'instant_auto_reply' };
+      }
+    }
+
+    // 5. Hard anti-loop cap: >= 2 automated bot replies within 60s and another rapid reply
+    const recentBotReplies = history.filter((h) => h.role === 'assistant' && !h.manual && h.at && (nowMs - (Date.parse(h.at) || 0)) <= 60 * 1000);
+    if (recentBotReplies.length >= 2 && lastOutMs && (nowMs - lastOutMs) <= 15000) {
+      return { detected: true, reason: 'rapid_exchange_cap' };
+    }
+
+    return { detected: false, reason: null };
+  }
+
+  function recordManualOutbound(recipientId, text = '') {
+    if (!recipientId) return null;
+    const now = new Date().toISOString();
+    const existing = readLeadsDb(leadsPath).leads.find((l) => l.senderId === String(recipientId));
+    return upsertLead(String(recipientId), {
+      manualOutreach: true,
+      lastManualOutboundAt: now,
+      botLoopPaused: false,
+      autoResponderDetected: false,
+      autoResponderReason: null,
+      stage: existing?.stage || 'OUTREACH_SENT',
+      history: [...(existing?.history || []), { role: 'assistant', text: String(text || ''), at: now, manual: true }].slice(-24)
+    });
+  }
 
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
   const THREE_DAYS_MS = 72 * 60 * 60 * 1000;
@@ -685,6 +782,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
           message: { text: chunkText, quick_replies: qrPayload }
         });
         if (!withQr?.error) {
+          rememberBotMid(withQr?.message_id);
           lastRes = withQr;
           continue;
         }
@@ -693,6 +791,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         recipient: { id: senderId },
         message: { text: chunkText }
       });
+      rememberBotMid(lastRes?.message_id);
     }
     return lastRes;
   }
@@ -1348,6 +1447,9 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         closed: false,
         closedReason: null,
         humanTakeover: false,
+        botLoopPaused: false,
+        autoResponderDetected: false,
+        autoResponderReason: null,
         step: 'NEW_CUSTOMER',
         stage: 'NEW_CUSTOMER',
         language: 'auto',
@@ -1370,6 +1472,43 @@ export function createIgFounderModule({ rootDir, tgCall }) {
       });
       syncLeadToGoogleSheet(lead, text);
       return { ok: true, human_takeover_active: true, reply: null, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: 'HUMAN_FOLLOWUP', lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
+    }
+
+    // External bot / auto-responder loop already paused -> stay silent so we never loop
+    if (existing?.botLoopPaused) {
+      const lead = upsertLead(senderId, {
+        username: username || existing?.username,
+        lastUserMessageAt: now,
+        history: [...(existing?.history || []), { role: 'user', text, at: now }].slice(-24)
+      });
+      syncLeadToGoogleSheet(lead, `[Bot Loop Paused]: ${trimmed.slice(0, 120)}`);
+      return { ok: true, bot_loop_paused: true, external_bot_detected: true, reply: null, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: 'BOT_LOOP_PAUSED', lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
+    }
+
+    // Detect external Instagram automation / auto-responder -> send ONE safe message and pause
+    const botCheck = detectExternalAutomation(trimmed, existing, now);
+    if (botCheck.detected) {
+      const safeOneTimeReply = existing?.manualOutreach
+        ? `Got it — looks like your automated assistant is active here! 😊 Whenever your team sees this, Mithran from Mithran Automation would love to connect about AI & business automation. Feel free to reply anytime or WhatsApp +91 9342915874.`
+        : `Looks like an automated responder is active on your account! 😊 I'll pause automated replies here so we don't loop — whenever a team member is free, just reply "restart" or WhatsApp Mithran at +91 9342915874.`;
+      const lead = upsertLead(senderId, {
+        username: username || existing?.username,
+        botLoopPaused: true,
+        autoResponderDetected: true,
+        autoResponderReason: botCheck.reason,
+        closed: true,
+        closedReason: 'external_bot_detected',
+        stage: 'BOT_LOOP_PAUSED',
+        step: 'BOT_LOOP_PAUSED',
+        lastUserMessageAt: now,
+        history: [...(existing?.history || []), { role: 'user', text, at: now }, { role: 'assistant', text: safeOneTimeReply, at: now }].slice(-24)
+      });
+      if (!lead.notifiedFounder) {
+        const sent = await notifyFounderOnTelegram(lead, text, `EXTERNAL BOT DETECTED (${botCheck.reason}) — PAUSED`);
+        if (sent) upsertLead(senderId, { notifiedFounder: true });
+      }
+      syncLeadToGoogleSheet(lead, `[External Bot ${botCheck.reason}]: ${trimmed.slice(0, 120)}`);
+      return { ok: true, reply: safeOneTimeReply, external_bot_detected: true, bot_loop_paused: true, reason: botCheck.reason, topic: lead.topic, industry: lead.industryName, doc_url: buildDocUrl(baseUrl, lead.topic), stage: 'BOT_LOOP_PAUSED', lead_captured: Boolean(lead.phoneOrWhatsapp), quick_replies: [], lead };
     }
 
     // Explicit Change Language button/request
@@ -1753,7 +1892,7 @@ export function createIgFounderModule({ rootDir, tgCall }) {
     const accountPath = cfg.igAccountId ? `${cfg.igAccountId}/messages` : 'me/messages';
 
     for (const lead of db.leads) {
-      if (lead.closed || lead.formFilled || lead.phoneOrWhatsapp || lead.whatsappRefused || lead.humanTakeover) continue;
+      if (lead.closed || lead.formFilled || lead.phoneOrWhatsapp || lead.whatsappRefused || lead.humanTakeover || lead.botLoopPaused || lead.autoResponderDetected) continue;
       if (lead.channel !== 'ig_dm' && !forceDryRun) continue;
 
       const firstTouchMs = Date.parse(lead.lastUserMessageAt || lead.createdAt || 0);
@@ -1899,9 +2038,18 @@ export function createIgFounderModule({ rootDir, tgCall }) {
         try {
           for (const entry of payload.entry || []) {
             for (const msgEvt of entry.messaging || []) {
-              if (msgEvt.message?.is_echo) continue;
-              const senderId = msgEvt.sender?.id;
               const mid = msgEvt.message?.mid || '';
+              if (msgEvt.message?.is_echo) {
+                if (mid && isRecentBotMid(mid)) continue;
+                const recipientId = msgEvt.recipient?.id;
+                const echoText = msgEvt.message?.text || '';
+                if (recipientId && echoText && recipientId !== cfg.igAccountId) {
+                  recordManualOutbound(recipientId, echoText);
+                  pushTrace({ kind: 'ig_manual_echo', recipientId });
+                }
+                continue;
+              }
+              const senderId = msgEvt.sender?.id;
               const text = msgEvt.message?.quick_reply?.payload || msgEvt.postback?.payload || msgEvt.message?.text || msgEvt.postback?.title;
               if (!senderId || !text) continue;
               const t0 = Date.now();
